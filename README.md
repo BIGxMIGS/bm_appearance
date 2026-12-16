@@ -1,0 +1,46 @@
+# JDM Creator
+
+Standalone character creation and spawn selection for [VI:MP](https://github.com/VI-MP/VI-MP), by [BIGxMIGS](https://github.com/BIGxMIGS).
+
+**Free to run on community and commercial servers.** Keep the credit visible and send people to [the official repository](https://github.com/BIGxMIGS/jdm_creator) for downloads. See the [community licence](LICENSE.md) before using or modifying the resource.
+
+## Install
+
+1. Back up your server configuration and SQLite database. Install while the server is empty because selection starts for connected players.
+2. Download the [latest release](https://github.com/BIGxMIGS/jdm_creator/releases/latest) and extract the `jdm_creator` folder into `resources`. The manifest should be at `resources/jdm_creator/fxmanifest.lua`.
+3. Disable any competing character selector or automatic spawn flow. Add the following line to `server.cfg` and start the server.
+
+```cfg
+ensure jdm_creator
+```
+
+The resource uses VI:MP's built-in SQLite database. No JDM Core, oxmysql or manual SQL import is needed. The standalone account and character IDs are independent of framework IDs. Existing characters, inventory and money are not imported.
+
+## Playing
+
+Choose a slot, enter a name, select a preset, preview clothing and pick a spawn point. Use **F7** or **/logout** to return to character selection when safe. Archiving a character keeps its slot reserved.
+
+- Five slots per licence, with permanent Citizen IDs starting at 100.
+- Saved appearances and named looks. The included catalogue contains 785 entries across 33 categories. Compatibility varies by model and client.
+- Edit `entry_config.lua` to set the return key, preview studio, presets and spawn locations. Reserve routing buckets starting at 1800000 plus player ID.
+
+## Client compatibility
+
+The server resource does not install client patches. Preset selection can work without direct wardrobe editing. Individual changes depend on the outfit functions available in your VI:MP client. The editor checks for `GetPlayerOutfit` and supports `SetPlayerOutfitPiece` on compatible clients. Some builds require the corresponding outfit features to be enabled.
+
+The optional legacy `SetPlayerOutfitItem` path replaces occupied slots only. It can drop other components or return an incomplete preview. Set `allowLegacyReplacement = false` to disable it. If a preview breaks, reset it or select another preset. A model swap can also affect voice and gameplay mechanics.
+
+## Server integration
+
+```lua
+local character = exports.jdm_creator:GetSelectedCharacter(source)
+if character then
+    print(character.citizen_id)
+end
+```
+
+The export returns nil until entry. The local events `jdm_creator:characterSelected` and `jdm_creator:characterDeselected` pass the server player ID and standalone Citizen ID.
+
+## Community
+
+[Open an issue](https://github.com/BIGxMIGS/jdm_creator/issues) with your VI:MP versions, preset, reproduction steps and expected result. Remove player identifiers and credentials before sharing logs. See [Contributing](CONTRIBUTING.md) for the pull request workflow and [wardrobe credits](NOTICE-wardrobe.md) for third-party notices.

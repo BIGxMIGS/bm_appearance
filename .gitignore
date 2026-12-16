@@ -1,0 +1,13 @@
+*.db
+*.db-*
+*.sqlite*
+*.key
+*.log
+*.zip
+*.dll
+*.exe
+.env*
+server.cfg
+.vscode/
+.idea/
+node_modules/

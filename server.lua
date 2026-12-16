@@ -1,0 +1,195 @@
+local items, groups = {}, {}
+for _, item in ipairs(json.decode(assert(LoadResourceFile(GetCurrentResourceName(),'ui/wardrobe.json')))) do
+    items[item.id] = item
+    groups[item.group] = true
+end
+local key = 'creator_rules_v1'
+local rules = json.decode(GetResourceKvpString(key) or '{"disabled":{},"defaults":{},"editing":true}')
+local function outfit(preset, choices)
+    if type(choices) ~= 'table' then return nil end
+    local result, count = {}, 0
+    local sex = preset.group == 'Men' and 1 or 2
+    for slot, id in pairs(choices) do
+        local item = items[id]
+        if not item or item.slot ~= slot or rules.disabled[item.group] or rules.disabled[id]
+            or (item.sex ~= 0 and item.sex ~= sex) then return nil end
+        count = count + 1
+        if count > 16 then return nil end
+        result[slot] = id
+    end
+    return result
+end
+
+-- Keep up to five named outfits inside the owning character's appearance.
+local function looksOf(looks, reading)
+    if type(looks) ~= 'table' then return nil end
+    local output, count = {}, 0
+    for index,look in pairs(looks) do
+        count = count + 1
+        if type(index)~='number' or index%1~=0 or index<1 or index>5 or count>5 then return nil end
+        local name = type(look)=='table' and look.name
+        local p = type(name)=='string' and JDMEntry.find(JDMEntry.presets,look.id)
+        local pieces = p and not rules.disabled[p.id] and outfit(p,look.wear)
+        if pieces and #name<=96 and utf8.len(name) and utf8.len(name)<=24 and name:find('%S') and not name:find('%c') then
+            output[#output+1]={id=p.id,name=name,wear=pieces}
+        elseif not reading then return nil end
+    end
+    table.sort(output,function(a,b) return a.name<b.name end)
+    return output
+end
+
+local function available(id)
+    return not rules.disabled[id] and JDMEntry.find(JDMEntry.presets,id)
+end
+
+-- Private tables in VI:MP's own SQLite file. No framework or economy tables.
+local query=VimpDbQuery
+query([[CREATE TABLE IF NOT EXISTS creator_accounts(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL UNIQUE, last_slot INTEGER)]])
+query([[CREATE TABLE IF NOT EXISTS creator_characters(
+ id INTEGER PRIMARY KEY AUTOINCREMENT, account INTEGER NOT NULL REFERENCES creator_accounts(id),
+ slot INTEGER NOT NULL CHECK(slot BETWEEN 1 AND 5), first_name TEXT NOT NULL, last_name TEXT NOT NULL,
+ appearance TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0,
+ UNIQUE(account,slot))]])
+local sessions,serial={},0
+local function join(id)
+    local src=tonumber(id)
+    if not src or sessions[src] then return end
+    local bucket=GetPlayerRoutingBucket(src) or 0
+    if bucket==JDMEntry.bucketBase+src then bucket=0 end
+    sessions[src]={src=src,bucket=bucket}
+    SetPlayerRoutingBucket(src,JDMEntry.bucketBase+src)
+end
+AddEventHandler('playerJoining',function() join(source) end)
+AddEventHandler('playerDropped',function() sessions[tonumber(source)]=nil end)
+AddEventHandler('onResourceStop',function(res)
+    if res~=GetCurrentResourceName() then return end
+    for src,p in pairs(sessions) do
+        if GetPlayerRoutingBucket(src)==JDMEntry.bucketBase+src then SetPlayerRoutingBucket(src,p.bucket) end
+    end
+end)
+for _,id in ipairs(GetPlayers()) do join(id) end
+local function fail(msg) return {ok=false,error=msg} end
+local function valid(s,n)
+    return type(s)=='string' and #s<=4*n and utf8.len(s) and utf8.len(s)<=n and not s:find('%c')
+end
+local function list(owner)
+    local rows=query([[SELECT a.id AS account_id,a.last_slot,c.id+99 AS citizen_id,c.slot,c.first_name,c.last_name,
+        c.appearance,c.revision,c.archived FROM creator_accounts a JOIN creator_characters c ON c.account=a.id
+        WHERE a.owner=? ORDER BY c.slot]],{owner})
+    local bySlot={}
+    for _,row in ipairs(rows) do
+        row.archived=tonumber(row.archived)==1
+        local profile=json.decode(row.appearance)
+        local model=available(profile.jdm_ped)
+        row.preset=model and model.id
+        row.wear=model and outfit(model,profile.wear or {}) or {}
+        row.looks=looksOf(profile.looks or {},true) or {}
+        row.created,row.description=profile.created,profile.description
+        row.appearance=nil
+        bySlot[row.slot]=row
+    end
+    return rows,bySlot
+end
+local function handle(p,d)
+    local owner=GetPlayerIdentifierByType(p.src,'license')
+    if not owner or owner=='' then return {ok=false,loading=true,error='Waiting for player identity.'} end
+    if p.owner and p.owner~=owner then return fail('Session changed. Reconnect.') end
+    p.owner=owner
+    local action=d.action
+    if p.active then
+        if action=='enter' and p.ticket==d.ticket and p.active.slot==d.slot then return {ok=true,entered=p.active} end
+        return fail('Log out before changing characters.')
+    end
+    local rows,slots=list(owner)
+    if action=='open' then
+        return {ok=true,rows=rows,active=rows[1] and rows[1].last_slot,rules=rules}
+    end
+    local slot=type(d.slot)=='number' and math.tointeger(d.slot)
+    if not slot or slot<1 or slot>5 then return fail('Choose a valid character slot.') end
+    local row=slots[slot]
+    if row and row.archived then return fail('This character is archived.') end
+    if action=='create' or action=='appearance' then
+        local model=type(d.preset)=='string' and available(d.preset)
+        local wear=model and outfit(model,d.wear or {})
+        local looks=looksOf(d.looks or {},false)
+        if not wear or not looks or not valid(d.description or '',160) then return fail('Check the appearance and description.') end
+        local encoded=json.encode({jdm_ped=model.id,wear=wear,looks=looks,description=d.description or '',created=row and row.created or os.time()})
+        local ok
+        if action=='create' then
+            if row or not valid(d.first_name,24) or not valid(d.last_name,24) or utf8.len(d.first_name)<2 or utf8.len(d.last_name)<2 or not d.first_name:find('%S') or not d.last_name:find('%S') then
+                return fail('Choose an empty slot and enter both names.')
+            end
+            ok=VimpDbTransaction({
+                {'INSERT INTO creator_accounts(owner) VALUES(?) ON CONFLICT(owner) DO NOTHING',{owner}},
+                {'INSERT INTO creator_characters(account,slot,first_name,last_name,appearance) VALUES((SELECT id FROM creator_accounts WHERE owner=?),?,?,?,?)',
+                    {owner,slot,d.first_name,d.last_name,encoded}}
+            })
+        else
+            if not rules.editing or not row or row.revision~=d.revision then return fail('Reload the character before editing.') end
+            ok=#query([[UPDATE creator_characters SET appearance=?,revision=revision+1
+                WHERE account=? AND slot=? AND revision=? AND archived=0 RETURNING id]],{encoded,row.account_id,slot,row.revision})==1
+        end
+        if not ok then return fail('Save could not be confirmed. Reload the slots.') end
+        p.entry=nil
+        return {ok=true,saved=slot}
+    end
+    if not row then return fail('Select a saved character.') end
+    if action=='archive' and d.confirm==true and d.citizen==row.citizen_id then
+        local changed=query('UPDATE creator_characters SET archived=1 WHERE account=? AND slot=? AND archived=0 RETURNING id',{row.account_id,slot})
+        p.entry=nil
+        return {ok=#changed==1}
+    end
+    if action=='prepare' then
+        local dest=JDMEntry.find(JDMEntry.spawns,d.destination)
+        if not dest or not row.preset then return fail('Choose an appearance and a valid spawn.') end
+        serial=serial+1
+        p.entry={id=serial,slot=slot,revision=row.revision}
+        return {ok=true,ticket=serial,preset=row.preset,wear=row.wear,destination=dest.id}
+    end
+    if action=='enter' and p.entry and p.entry.id==d.ticket and p.entry.slot==slot and p.entry.revision==row.revision then
+        if #query('UPDATE creator_accounts SET last_slot=? WHERE id=? AND owner=? RETURNING id',{slot,row.account_id,owner})~=1 then return fail('Could not select character.') end
+        p.active={citizen_id=row.citizen_id,slot=slot,account_id=row.account_id,first_name=row.first_name,last_name=row.last_name,
+            appearance={jdm_ped=row.preset,wear=row.wear}}
+        p.ticket,p.entry=d.ticket,nil
+        SetPlayerRoutingBucket(p.src,p.bucket)
+        TriggerEvent('jdm_creator:characterSelected',p.src,row.citizen_id)
+        return {ok=true,entered=p.active}
+    end
+    return fail('Choose the character and spawn again.')
+end
+RegisterNetEvent('jdm_creator:characterRequest',function(id,data)
+    local src=tonumber(source)
+    if not src or type(id)~='number' or type(data)~='table' then return end
+    local p=sessions[src]
+    if not p then return TriggerClientEvent('jdm_creator:characterResponse',src,id,{ok=false,loading=true}) end
+    local ok,result=pcall(handle,p,data)
+    if not ok then print('[jdm_creator] Request failed. Check SQLite and character data.') end
+    if sessions[src]==p then TriggerClientEvent('jdm_creator:characterResponse',src,id,ok and result or fail('Could not complete character request. Reload slots.')) end
+end)
+local function requestLogout(src)
+    local p=sessions[tonumber(src)]
+    if p and p.active then
+        p.logout=p.ticket
+        TriggerClientEvent('jdm_creator:checkLogout',p.src,p.ticket)
+    end
+end
+RegisterCommand('logout',requestLogout,false)
+RegisterNetEvent('jdm_creator:requestLogout',function() requestLogout(source) end)
+local function confirmLogout(ticket)
+    local p=sessions[tonumber(source)]
+    if not p or not p.active or not ticket or ticket~=p.logout or ticket~=p.ticket then return end
+    local citizen=p.active.citizen_id
+    p.active,p.logout,p.ticket=nil,nil,nil
+    p.bucket=GetPlayerRoutingBucket(p.src) or 0
+    SetPlayerRoutingBucket(p.src,JDMEntry.bucketBase+p.src)
+    TriggerEvent('jdm_creator:characterDeselected',p.src,citizen)
+    TriggerClientEvent('jdm_creator:backToSlots',p.src,ticket)
+end
+RegisterNetEvent('jdm_creator:confirmLogout',confirmLogout)
+exports('GetSelectedCharacter',function(src)
+    local p=sessions[tonumber(src)]
+    if p and p.active then return json.decode(json.encode(p.active)) end
+end)
+print('[jdm_creator] Standalone character storage ready')
+
