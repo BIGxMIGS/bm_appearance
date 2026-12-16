@@ -1,4 +1,18 @@
-# JDM Creator
+# JDM Character Creator [WORK IN PROGRESS]
+Hoping this will be a community built project for us all this is a good base.
+Roadmap is:
+get the clothing attaching properly
+get bodysliders for all sections
+clothing snapshot system to auto show all clothing by picture even addon stuff in the future
+get all peds listed instead of just grouped ones (was easier right now for building around learning about metaped etc)
+snapshot system for peds aswell so its all automatic and clean
+
+spawn selector changeable in config
+map build to show areas better rather than just ugly buttons
+UI wants full rework looks rubbish currently
+lots more 
+
+Dont be a b*tch contribute and help build one good project rather than stealing for yourself, your AI doesnt have my permissions to take our contributed work and add it to your own
 
 Standalone character creation and spawn selection for [VI:MP](https://github.com/VI-MP/VI-MP), by [BIGxMIGS](https://github.com/BIGxMIGS).
 
