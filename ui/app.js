@@ -49,6 +49,57 @@ function rememberBody(before){
     $('undo').disabled=false;$('redo').disabled=true;
     $('compare').disabled=!originalDraft||same(snapshot(),originalDraft);
 }
+// During a drag, the original track owns the pointer even outside its row.
+let activeRange=null;
+function bindRange(row,input){
+    function fill(){
+        input.style.setProperty('--fill',100*(input.value-input.min)/(input.max-input.min)+'%');
+    }
+    input.refreshFill=fill;
+    fill();
+    input.addEventListener('input',fill);
+    row.addEventListener('click',e=>e.preventDefault());
+    row.addEventListener('pointerdown',e=>{
+        if(e.button!==0||!e.isPrimary||input.disabled||busy||activeRange)return;
+        e.preventDefault();
+        const id=e.pointerId, box=input.getBoundingClientRect();
+        const min=Number(input.min),max=Number(input.max);
+        const inset=10,width=Math.max(1,box.width-inset*2);
+        const start=box.left+inset;
+        const knob=start+width*(Number(input.value)-min)/(max-min);
+        // Keep the original grab offset near the thumb. Else jump to the press.
+        const offset=Math.abs(e.clientX-knob)<=inset?e.clientX-knob:0;
+        const events=new AbortController();
+        const options={capture:true,signal:events.signal};
+        activeRange=row;
+        row.classList.add('dragging');
+        input.focus({preventScroll:true});
+        function move(event){
+            if(event.pointerId!==id||!row.isConnected)return;
+            const ratio=Math.max(0,Math.min(1,(event.clientX-offset-start)/width));
+            const old=input.value;
+            input.value=String(min+ratio*(max-min));
+            if(input.value!==old)input.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+        function finish(event){
+            if(event.pointerId!==undefined&&event.pointerId!==id)return;
+            if(event.type==='pointerup')move(event);
+            events.abort();
+            if(row.hasPointerCapture(id))row.releasePointerCapture(id);
+            activeRange=null;
+            row.classList.remove('dragging');
+            input.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+        window.addEventListener('pointermove',move,options);
+        window.addEventListener('pointerup',finish,options);
+        window.addEventListener('pointercancel',finish,options);
+        window.addEventListener('blur',finish,{signal:events.signal});
+        row.addEventListener('lostpointercapture',finish,{signal:events.signal});
+        // Some embedded browsers dispatch pointer events without capture support.
+        try{row.setPointerCapture(id)}catch{}
+        move(e);
+    });
+}
 function drawBody(){
     const grid=$('presetGrid');
     if(!Object.hasOwn(regions,group))group='Build';
@@ -73,7 +124,7 @@ function drawBody(){
         show();
         if(absent)output.textContent='Unavailable';
         if(n===37 && Number(slider.value)!==body[n-1])output.textContent=slider.value+'% · saved '+body[n-1]+'%';
-        label.append(measures[n-1],output,slider);return label;
+        label.append(measures[n-1],output,slider);bindRange(label,slider);return label;
     }));
     $('count').textContent='36 controls + size';
     $('random').textContent='Reset body';
@@ -406,18 +457,22 @@ document.addEventListener('keydown',e=>{
     if(e.ctrlKey&&e.key.toLowerCase()==='y'){e.preventDefault();$('redo').click()}
 });
 let drag,angle=0,update;
+for(const id of ['zoom','light']){
+    const input=$(id);
+    bindRange(input.closest('label'),input);
+}
 const area=$('rotateArea');
 area.onpointerdown=e=>{if(!busy){drag=e.clientX;area.setPointerCapture(e.pointerId)}};
 area.onlostpointercapture=()=>{drag=undefined};
 area.onpointermove=e=>{
-    if(drag===undefined||busy)return;
+    if(drag===undefined||busy||activeRange)return;
     angle+=(e.clientX-drag)*.42;drag=e.clientX;
     if(!update)update=requestAnimationFrame(()=>{update=0;void scene('camera',{angle})});
 };
 area.onwheel=e=>{
     e.preventDefault();if(busy)return;
     $('zoom').value=Number($('zoom').value)-Math.sign(e.deltaY)*.1;
-    $('zoom').oninput();
+    $('zoom').dispatchEvent(new Event('input'));
 };
 function cameraFor(key) {
     if (key==='Tattoos' || key==='Nails' || key==='Chest hair') return 'upper';
@@ -486,6 +541,7 @@ async function openEditor(slot) {
     body=bodyOf(row);
     savedLooks=values(row?.looks).slice(); $('looksPanel').open=false;$('lookName').value='';
     form.reset();$('light').value=2.4;$('zoom').value=1;
+    for(const id of ['zoom','light'])$(id).refreshFill();
     const readOnly = Boolean(row?.preset && !rules.editing);
     $('identity').hidden = Boolean(row);
     $('identity').disabled = Boolean(row);
@@ -581,6 +637,7 @@ $('homeCamera').onclick = () => {
     $('light').value = 2.4;
     frame = 'body';
     markFrame();
+    for(const id of ['zoom','light'])$(id).refreshFill();
     void scene('camera',{reset:true});
 };
 $('reset').onclick = ()=>run(()=>changeLook(targetPreset,{}));

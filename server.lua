@@ -91,8 +91,9 @@ end
 -- Only selected characters are shared. No client can publish a preview.
 local function shareBody(p)
     local body=p.active.appearance.body
+    p.sharedBucket=GetPlayerRoutingBucket(p.src)
     for id,other in pairs(sessions) do
-        if other~=p and other.active and GetPlayerRoutingBucket(id)==GetPlayerRoutingBucket(p.src) then
+        if other~=p and other.active and GetPlayerRoutingBucket(id)==p.sharedBucket then
             if body then TriggerClientEvent('jdm_creator:body',id,p.src,body) end
             local theirs=other.active.appearance.body
             if theirs then TriggerClientEvent('jdm_creator:body',p.src,id,theirs) end
@@ -102,6 +103,28 @@ end
 local function clearBody(src)
     TriggerClientEvent('jdm_creator:body',-1,src,false)
 end
+
+-- Refresh both directions on a routing change. Only send saved bodies,
+-- never pending edits, and tell former peers to release the old copy.
+local function refreshBuckets()
+    for src,p in pairs(sessions) do
+        if p.active and p.sharedBucket~=GetPlayerRoutingBucket(src) then
+            for id,peer in pairs(sessions) do
+                if peer~=p and peer.active and peer.sharedBucket==p.sharedBucket then
+                    TriggerClientEvent('jdm_creator:body',id,src,false)
+                    TriggerClientEvent('jdm_creator:body',src,id,false)
+                end
+            end
+            shareBody(p)
+        end
+    end
+end
+CreateThread(function()
+    while true do
+        Wait(1500)
+        refreshBuckets()
+    end
+end)
 
 AddEventHandler('playerDropped',function()
     local src=tonumber(source)

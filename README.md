@@ -53,7 +53,7 @@ The other path requires a client implementing [VI-MP PR #184 by T0YY](https://gi
 
 Use the region tabs for 36 shape adjustments and overall size (100–125% on #184). Reset body, undo, redo and Before work in the editor. Finish saves the measurements in the character's appearance. Named outfits affect clothing only. Clients without body support keep existing measurements when editing clothing. The original-player spawn option bypasses local morphs.
 
-Only selected appearances are sent to other active characters in the same routing bucket at entry. Observers also need a compatible client. Live previews stay private. Test model changes, respawn, logout and visibility with two compatible clients before deployment. This draft integration has no automatic cross-bucket refresh.
+Only selected appearances are sent to other active characters in the same routing bucket at entry. Observers also need a compatible client. Live previews stay private. Test model changes, respawn, logout and visibility with two compatible clients before deployment. The server also refreshes saved body assignments when active players change routing buckets. On Finish, measurements are stored per character under appearance.body in creator_characters in server/vimp.db. Keep that database and the server keys when upgrading.
 
 The optional legacy `SetPlayerOutfitItem` path replaces occupied slots only. It can drop other components or return an incomplete preview. Set `allowLegacyReplacement = false` to disable it. If a preview breaks, reset it or select another preset. A model swap can also affect voice and gameplay mechanics.
 
