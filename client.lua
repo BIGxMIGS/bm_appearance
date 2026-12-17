@@ -319,14 +319,81 @@ local function dress(ped,preset,wear)
         return false,message..' Check the preview or reset the outfit.'
     end
     local notes={}
-    for i,edit in ipairs(plan) do
+    -- Fast path: send every piece back to back (the writer says 'busy' until the last one is on),
+    -- then read once. Whatever did not take is done one by one below.
+    local rest,sent=plan,{}
+    if direct and #plan>1 then
+        local before=captureSlots()
+        for slot,part in pairs(omitted) do before[slot]=part end
+        for _,edit in ipairs(plan) do
+            local category=edit.category
+            if (before[category] or worn[category]) and not matches(before[category],worn[category]) then return failed('The worn item changed.') end
+        end
+        originalParts=originalParts or reportParts()
+        for i,edit in ipairs(plan) do
+            if not current() then return false,'Character changed during the outfit update.' end
+            local category,target=edit.category,edit.target
+            local piece=target.empty and before[category] or target
+            if target.empty and (not piece or piece.hash~=originals[edit.name].added) then break end
+            if inEntry then SendNUIMessage({type='jdmWearProgress',index=i,total=#plan,slot=edit.name}) end
+            local deadline=GetGameTimer()+5000
+            local ok,why
+            repeat
+                ok,why=applyItem(piece.hash,piece.variant,target.empty==true)
+                if ok or why~='busy' then break end
+                Wait(0)
+                if not current() then return false,'Character changed during the outfit update.' end
+            until GetGameTimer()>deadline
+            if not ok then break end
+            originals[edit.name]=originals[edit.name] or {category=category,part=before[category] or {empty=true}}
+            if not edit.reset then originals[edit.name].added=target.hash end
+            sent[category]=target
+        end
+        if next(sent) then
+            local expected={}
+            for slot,part in pairs(before) do
+                if not sent[slot] then expected[slot]=part end
+            end
+            local deadline=GetGameTimer()+4000
+            local after,done,blocked,other
+            repeat
+                Wait(100)
+                if not current() then return false,'Character changed during the outfit update.' end
+                after=captureSlots()
+                done=true
+                for slot,target in pairs(sent) do
+                    if not matches(after[slot],target) then done=false end
+                end
+                blocked,other=differences(expected,after,nil,targets)
+            until (done and #blocked==0) or GetGameTimer()>deadline
+            if #blocked>0 then
+                for slot,target in pairs(sent) do
+                    if not target.empty then expected[slot]=target end
+                end
+                outstanding=outstanding or {before=expected,targets=targets}
+                changes=table.concat(blocked,'\n')..'\n'..table.concat(other,'\n')
+                return failed('Outfit applied. Could not verify '..blocked[1]..'.')
+            end
+            omitted={}
+            for slot,part in pairs(expected) do
+                if part and after[slot]==nil then omitted[slot]=part end
+            end
+            hairHat=omitted[hairSlot] and before[hatSlot] or nil
+            notes=other
+            rest={}
+            for _,edit in ipairs(plan) do
+                if not matches(after[edit.category],edit.target) then rest[#rest+1]=edit end
+            end
+        end
+    end
+    for i,edit in ipairs(rest) do
         if not current() then return false,'Character changed during the outfit update.' end
         local category,target=edit.category,edit.target
         local before=captureSlots()
         for slot,part in pairs(omitted) do before[slot]=part end
         if (before[category] or worn[category]) and not matches(before[category],worn[category]) then return failed('The worn item changed.') end
         originalParts=originalParts or reportParts()
-        if inEntry then SendNUIMessage({type='jdmWearProgress',index=i,total=#plan,slot=edit.name}) end
+        if inEntry then SendNUIMessage({type='jdmWearProgress',index=i,total=#rest,slot=edit.name}) end
         local piece=target.empty and before[category] or target
         if target.empty and (not piece or piece.hash~=originals[edit.name].added) then
             return failed('The added piece changed. Removal cancelled.')
@@ -335,27 +402,30 @@ local function dress(ped,preset,wear)
         if not ok then
             local msg=why=='disabled' and 'Enable outfit_edit=1 and outfit_piece=1 in vimp.ini and restart the game.'
                 or 'Cannot change '..edit.name..' ('..tostring(why)..').'
-            if i==1 then return false,msg,true end
+            if i==1 and not next(sent) then return false,msg,true end
             return failed(msg)
         end
         originals[edit.name]=originals[edit.name] or {category=category,part=before[category] or {empty=true}}
         if not edit.reset then originals[edit.name].added=target.hash end
-        Wait(1800)
-        local deadline=GetGameTimer()+9000
-        local stable=0
-        local after,blocked,other
+        -- The client re-reads the outfit once a second: move on as soon as a read shows the piece and
+        -- nothing else changed. Anything odd gets two more reads before it is judged.
+        local deadline=GetGameTimer()+11000
+        local seenAt,after,blocked,other
         repeat
+            Wait(100)
             if not current() then return false,'Character changed during the outfit update.' end
             after=captureSlots()
             if matches(after[category],target) then
+                seenAt=seenAt or GetGameTimer()
                 blocked,other=differences(before,after,category,targets)
-                stable=#blocked==0 and stable+1 or 0
-                if stable>=4 then break end
-            else stable=0
+                local clean=#blocked==0
+                for slot,part in pairs(before) do
+                    if slot~=category and part and not omitted[slot] and not matches(after[slot],part) then clean=false end
+                end
+                if clean or (#blocked==0 and GetGameTimer()-seenAt>=2200) then break end
+            else seenAt=nil
             end
-            Wait(200)
         until GetGameTimer()>deadline
-        if stable<4 and not (blocked and #blocked>0) then return failed('Unstable preview for '..edit.name..'.') end
         if not matches(after[category],target) then return failed('Could not verify '..edit.name..'.') end
         -- Only the requested slot, other selected pieces and anatomy must be present.
         if #blocked>0 then
@@ -369,6 +439,18 @@ local function dress(ped,preset,wear)
         end
         hairHat=omitted[hairSlot] and before[hatSlot] or nil
         notes=other
+    end
+    -- One later read for the whole outfit instead of a long pause after every piece.
+    if #plan>0 then
+        Wait(1100)
+        if not current() then return false,'Character changed during the outfit update.' end
+        local final=captureSlots()
+        for slot,target in pairs(targets) do
+            if not matches(final[slot],target) then return failed('The outfit did not stay on.') end
+        end
+        for slot,part in pairs(bodyBaseline) do
+            if not matches(final[slot],part) then return failed('The body changed.') end
+        end
     end
     if outstanding then
         local expected={}
