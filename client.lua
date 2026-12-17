@@ -15,7 +15,7 @@ local camera, viewForward, viewPed
 local placement
 local staging = false
 local orbit, framing, zoom, brightness = 0, 'body', 1, 2.4
-local light, currentLook
+local light, fillLight, currentLook
 local frames = {
     body = {distance=3.35, height=0.0},
     legs = {distance=1.85,height=-0.43},
@@ -58,7 +58,8 @@ local function entryLoop()
         if opened and ped ~= 0 and DoesEntityExist(ped) then hold(ped); rememberPlayer(ped) end
         if opened and camera and framePreview then framePreview(true) end
         if camera and light and brightness > 0 then
-            DrawLightWithRange(light, 255, 235, 210, 5.5, brightness)
+            DrawLightWithRange(light, 255, 245, 237, 5.5, brightness)
+            if fillLight then DrawLightWithRange(fillLight, 218, 232, 255, 4.5, brightness*0.48) end
         end
         Wait(0)
     end
@@ -523,6 +524,7 @@ framePreview=function(refresh)
     local frame = frames[framing]
     local distance, height = frame.distance / zoom, frame.height
     light = vector3(at.x + x*1.45 - y*0.35, at.y + y*1.45 + x*0.35, at.z+1.1)
+    fillLight = vector3(at.x+x*0.9+y*0.85, at.y+y*0.9-x*0.85, at.z+height-0.15)
     SetCamCoord(camera, at.x + x * distance, at.y + y * distance, at.z + height + 0.05, false)
     SetCamFov(camera, 42.0)
     local shift = distance * 0.235
@@ -584,6 +586,95 @@ local function selectorReady()
     return false
 end
 
+-- Two incompatible draft APIs. Control order and paired IDs follow VI-MP
+-- #184 (T0YY). #233 exposes offsets keyed by hex ID and a separate scale.
+-- Body-control research by KLVS and Z-ROX. Control names by SixNG.
+local bodyReady,bodyMode=false,nil
+local axes={
+    {'fbc18785','47164eb7'},{'f8ca1901'},{'377b0101','48f90678'},{'f9bc636e','12b6dd5f'},
+    {'b3e7142f','36c800c8'},{'8a7d0c78','b2efcb7f'},{'f9dc7b4c','c7717edf'},{'a064c82b','9b89a2b0'},
+    {'efc858c0','74a5940e'},{'860a629a'},{'a1aede2a'},{'b0c81e7f','9ffec641'},
+    {'3f088cd7'},{'0978bf99','596b89f1'},{'fc1aaed3'},{'6c83d62b'},
+    {'a64a2b22','ee16a69c'},{'b65f7951','1d70bfc2'},{'2267feeb'},{'5a502ae2'},
+    {'525a6395','7636ca63'},{'9e37dc2e'},{'4c92b04a','b3925c52'},{'798aa11f'},
+    {'6d8264ca','fb039566'},{'ab82da7b'},{'c8a41369','5a7029e5'},{'37657a6b'},
+    {'c0fd5915'},{'a981e727'},{'7e5f130b','49c5ac98'},{'33c4e1ea'},
+    {'722b3991','e79422cf'},{'083e8443'},{'334633c1','efc4dbff'},{'97d111cf'}
+}
+local function applyShape(ped,values)
+    if bodyMode=='array' then
+        if not values or not values[37] then return SetPedBodyShape(ped,{}) end
+        local data={table.unpack(values,1,37)}
+        data[37]=math.max(100,data[37])
+        return SetPedBodyShape(ped,data)
+    end
+    if bodyMode~='offsets' then return false end
+    if not values or not values[37] then return ResetPedBody(ped) end
+    local controls=GetPedBodyControls(ped)
+    if not controls then return false end
+    local has,offsets,available={},{},{}
+    for _,control in ipairs(controls) do has[control.id]=true end
+    for i,pair in ipairs(axes) do
+        local positive,negative=pair[1],pair[2]
+        available[i]=has[positive] or false
+        local v=values[i]/100
+        if available[i] and v~=0 then
+            if v<0 and has[negative] then offsets[negative]=-v
+            else offsets[positive]=v end
+        end
+    end
+    if not SetPedBodyShape(ped,offsets) then return false end
+    return SetPedBodyScale(ped,math.min(115,values[37])/100),available
+end
+local function shape(ped,values)
+    if not ped or ped==0 or not DoesEntityExist(ped) then return false end
+    local ok,result,available=pcall(applyShape,ped,values)
+    return ok and result==true,ok and available or nil
+end
+local function probeBody()
+    bodyMode=nil
+    if type(SetPedBodyShape)~='function' then return false end
+    if type(GetPedBodyControls)=='function' and type(SetPedBodyScale)=='function' and type(ResetPedBody)=='function' then
+        bodyMode='offsets'
+        local ok,controls=pcall(GetPedBodyControls,PlayerPedId())
+        return ok and type(controls)=='table'
+    end
+    if type(SupportsBodyShape)~='function' then return false end
+    bodyMode='array'
+    local ok,present=pcall(SupportsBodyShape)
+    return ok and present and shape(PlayerPedId(),{})
+end
+
+local remoteBodies={}
+local function clearCopies()
+    for _,copy in pairs(remoteBodies) do
+        if copy.ped then shape(copy.ped,{}) end
+    end
+    remoteBodies={}
+end
+RegisterNetEvent('jdm_creator:body',function(id,values)
+    if not bodyReady or id==GetPlayerServerId(PlayerId()) then return end
+    local old=remoteBodies[id]
+    if old and old.ped then shape(old.ped,{}) end
+    remoteBodies[id]=type(values)=='table' and {values=values} or nil
+end)
+CreateThread(function()
+    while true do
+        Wait(1000)
+        if bodyReady and not inEntry then
+            for id,copy in pairs(remoteBodies) do
+                local player=GetPlayerFromServerId(id)
+                local ped=player~=-1 and GetPlayerPed(player) or 0
+                local model=ped~=0 and DoesEntityExist(ped) and GetEntityModel(ped)
+                if not model then copy.ped=nil
+                elseif copy.ped~=ped or copy.model~=model then
+                    if shape(ped,copy.values) then copy.ped,copy.model=ped,model end
+                end
+            end
+        end
+    end
+end)
+
 RegisterNUICallback('characterInterface', function(data, reply)
     if type(data) ~= 'table' or data.version ~= 2 then return reply({ok = false}) end
     if not inEntry then return reply({ok = true, entered = true}) end
@@ -591,12 +682,80 @@ RegisterNUICallback('characterInterface', function(data, reply)
     focus(true)
     local ped = PlayerPedId()
     if ped ~= 0 and DoesEntityExist(ped) then rememberPlayer(ped) end
-    reply({ok = true, wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
+    bodyReady=probeBody()
+    reply({ok = true, bodyReady=bodyReady, bodyMode=bodyMode, faceLab=JDMEntry.faceLab and bodyReady and bodyMode=='offsets', wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
 end)
+
+-- Private lab. Only IDs enumerated on the current local ped are accepted.
+local lab,labSerial=nil,0
+local function labRequest(data)
+    if not JDMEntry.faceLab or not bodyReady or bodyMode~='offsets' or type(GetPedBodyShape)~='function' then
+        return {ok=false,error='Requires the Creator Lab body client.'}
+    end
+    local ped=PlayerPedId()
+    local model=('%016X'):format(GetEntityModel(ped))
+    if lab and (lab.ped~=ped or lab.model~=model) then lab=nil end
+    if data.op=='scan' then
+        if lab and not SetPedBodyShape(ped,lab.base) then return {ok=false,error='Cannot restore previous session.'} end
+        local controls,why=GetPedBodyControls(ped)
+        if not controls then return {ok=false,error=why or 'Ped not ready.'} end
+        local known,rows,ids={},{},{}
+        for i,pair in ipairs(axes) do
+            for j,id in ipairs(pair) do known[id]={index=i,side=j} end
+        end
+        local prefix='face_lab_v1_'..model..'_'
+        for _,c in ipairs(controls) do
+            if not ids[c.id] then
+                local note=GetResourceKvpString(prefix..c.id)
+                local item={id=c.id,base=c.value,known=known[c.id],note=note or ''}
+                rows[#rows+1]=item
+                ids[c.id]=item
+            end
+        end
+        labSerial=labSerial+1
+        lab={token=labSerial,model=model,ped=ped,ids=ids,base=GetPedBodyShape(ped) or {},prefix=prefix}
+        return {ok=true,token=labSerial,model=model,controls=rows}
+    end
+    if not lab or data.token~=lab.token then return {ok=false,error='Model changed. Reopen the lab.'} end
+    if data.op=='leave' then
+        local ok,why=SetPedBodyShape(ped,lab.base)
+        if ok then lab=nil end
+        return {ok=ok,error=why}
+    end
+    local item=lab.ids[data.id]
+    if not item then return {ok=false,error='Unknown control on this ped.'} end
+    if data.op=='note' then
+        local text=data.note
+        if type(text)~='string' or #text>400 or text:find('%c') then return {ok=false,error='Use one short line.'} end
+        local key=lab.prefix..item.id
+        if text=='' then DeleteResourceKvp(key) else SetResourceKvp(key,text) end
+        return {ok=(GetResourceKvpString(key) or '')==text}
+    end
+    local value=data.offset
+    if data.op~='try' or type(value)~='number' or value%1~=0 or math.abs(value)>50 then
+        return {ok=false,error='Invalid preview offset.'}
+    end
+    local draft={}
+    for id,v in pairs(lab.base) do draft[id]=v end
+    if value~=0 then draft[item.id]=(draft[item.id] or 0)+value/100 end
+    local ok,why=SetPedBodyShape(ped,draft)
+    return {ok=ok,error=why}
+end
 
 RegisterNUICallback('characterScene', function(data, reply)
     if not opened or not inEntry or type(data) ~= 'table' or staging then return reply({ok = false}) end
     local action = data.action
+    if action=='faceLab' then
+        local ok,result=pcall(labRequest,data)
+        return reply(ok and result or {ok=false,error='Could not inspect this model.'})
+    end
+    if lab and action~='camera' then
+        if lab.ped==PlayerPedId() then SetPedBodyShape(lab.ped,lab.base) end
+        lab=nil
+    end
+    if action=='body' then
+        return reply({ok=bodyReady and shape(PlayerPedId(),data.body)})
+    end
     if action=='parts' then
         if type(GetPlayerOutfit)~='function' then return reply({ok=false}) end
         local current=reportParts()
@@ -614,7 +773,7 @@ RegisterNUICallback('characterScene', function(data, reply)
         if data.reset then orbit, zoom, brightness, framing = 0, 1, 2.4, 'body' end
         if frames[data.frame] then framing = data.frame end
         if tonumber(data.zoom) then zoom = math.max(0.7,math.min(1.6,data.zoom)) end
-        if tonumber(data.light) then brightness = math.max(0,math.min(5,data.light)) end
+        if tonumber(data.light) then brightness = math.max(0,math.min(10,data.light)) end
         if tonumber(data.angle) then orbit = data.angle % 360 end
         return reply({ok = framePreview()})
     end
@@ -630,7 +789,7 @@ RegisterNUICallback('characterScene', function(data, reply)
     staging = true
     placement = nil
     CreateThread(function()
-        local warning
+        local warning,bodyControls
         local ran, success, problem, unchanged = pcall(function()
             local sameModel=GetEntityModel(PlayerPedId())==tonumber(preset.model)
             local ped, err = applyPed(preset)
@@ -638,6 +797,11 @@ RegisterNUICallback('characterScene', function(data, reply)
             local dressed,why,blocked=dress(ped,preset,(nativeBody or data.defaultOnly) and {} or data.wear)
             if not dressed then return false,why,blocked and sameModel end
             warning=why
+            if bodyReady then
+                local accepted
+                accepted,bodyControls=shape(ped,not nativeBody and data.body or {})
+                if not accepted then warning='Body preview unavailable on this model.' end
+            end
             if (action == 'stage' or not camera or data.reposition) and not place(ped, destination)
                 and not (action=='preview' and destination.interior and place(ped,JDMEntry.studio)) then
                 return false, 'The location is taking too long to load. Try again or choose another.'
@@ -661,7 +825,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             print(('[jdm_creator] Character scene failed: %s'):format(success))
             reply({ok = false, error = 'VI:MP could not prepare the character scene.'})
         else
-            reply({ok = success == true, stopRetry=not success and lastAttempt~=nil and not unchanged, warning=warning, unchanged=unchanged, originalGroup = original and original.group, error = not success and problem or nil})
+            reply({ok = success == true, stopRetry=not success and lastAttempt~=nil and not unchanged, warning=warning, bodyControls=bodyControls, unchanged=unchanged, originalGroup = original and original.group, error = not success and problem or nil})
         end
     end)
 end)
@@ -738,6 +902,8 @@ end)
 
 AddEventHandler('onClientResourceStop', function(resource)
     if resource ~= GetCurrentResourceName() then return end
+    if bodyReady then shape(PlayerPedId(),{}) end
+    clearCopies()
     if inEntry then release() end
     if opened then focus(false) end
 end)
@@ -761,6 +927,8 @@ end)
 RegisterNetEvent('jdm_creator:backToSlots',function(ticket)
     if inEntry or not activeTicket or activeTicket~=ticket then return end
     inEntry=true
+    clearCopies()
+    if bodyReady then shape(PlayerPedId(),{}) end
     activeTicket,currentLook,useOriginal,heldPed,placement,light=nil,nil,nil,nil,nil,nil
     orbit,framing,zoom,brightness=0,'body',1,2.4
     TriggerEvent('jdm_creator:leavingCharacter')
@@ -785,7 +953,9 @@ local function restore()
                 if not preset then return false, 'Unknown character model.' end
                 local ped, err = applyPed(preset)
                 if not ped then return false, err end
-                return dress(ped,preset,useOriginal and {} or currentLook.wear)
+                local dressed,why=dress(ped,preset,useOriginal and {} or currentLook.wear)
+                if dressed and bodyReady then shape(ped,not useOriginal and currentLook.body or {}) end
+                return dressed,why
             end)
             if not ok or not result then
                 print('[jdm_creator] Appearance reload failed: '..tostring(reason or result))
@@ -799,7 +969,7 @@ AddEventHandler('vimp-death:respawned',restore)
 RegisterNetEvent('jdm_creator:restoreLook',function(id,wear)
     if inEntry then return end
     useOriginal = false
-    currentLook = {jdm_ped=id,wear=wear}
+    currentLook = {jdm_ped=id,wear=wear,body=currentLook and currentLook.body}
     restore()
 end)
 
