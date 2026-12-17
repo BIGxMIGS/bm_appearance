@@ -5,16 +5,35 @@ for _, item in ipairs(json.decode(assert(LoadResourceFile(GetCurrentResourceName
 end
 local key = 'creator_rules_v1'
 local rules = json.decode(GetResourceKvpString(key) or '{"disabled":{},"defaults":{},"editing":true}')
-local function outfit(preset, choices)
+-- Legacy saves stored several layers under a single wardrobe key.
+local oldSlot={Shirts='top',Sweatshirts='top',Hoodies='top',Jackets='top',Vests='top',
+    Shorts='bottom',Skirts='bottom',Leggings='bottom',Helmets='Hats'}
+-- Reconcile old multi-selection saves consistently, independent of Lua table order.
+local rank={top=1,Shirts=2,Sweatshirts=1,Hoodies=2,Vests=3,outer=4}
+local function outfit(preset, choices, reading)
     if type(choices) ~= 'table' then return nil end
-    local result, count = {}, 0
+    local result, count, selected = {}, 0, {}
     local sex = preset.group == 'Men' and 1 or 2
-    for slot, id in pairs(choices) do
-        local item = items[id]
-        if not item or item.slot ~= slot or rules.disabled[item.group] or rules.disabled[id]
-            or (item.sex ~= 0 and item.sex ~= sex) then return nil end
-        count = count + 1
-        if count > 16 then return nil end
+    for keyName, id in pairs(choices) do
+        local slot=keyName
+        if JDMEntry.removalSlot(slot) then
+            if id ~= 'off' then return nil end
+        else
+            local item = items[id]
+            if item and oldSlot[item.group]==slot then slot=item.slot end
+            if result[slot] or not item or item.slot ~= slot or rules.disabled[item.group] or rules.disabled[id]
+                or (item.sex ~= 0 and item.sex ~= sex) then return nil end
+            if item.layer then
+                local prior=selected[item.layer]
+                if prior then
+                    if not reading then return nil end
+                    if rank[slot]>rank[prior] then result[prior]=nil else slot=prior id=result[prior] end
+                end
+                selected[item.layer]=slot
+            end
+            count = count + 1
+            if count > 16 then return nil end
+        end
         result[slot] = id
     end
     return result
@@ -29,7 +48,7 @@ local function looksOf(looks, reading)
         if type(index)~='number' or index%1~=0 or index<1 or index>5 or count>5 then return nil end
         local name = type(look)=='table' and look.name
         local p = type(name)=='string' and JDMEntry.find(JDMEntry.presets,look.id)
-        local pieces = p and not rules.disabled[p.id] and outfit(p,look.wear)
+        local pieces = p and not rules.disabled[p.id] and outfit(p,look.wear,reading)
         if pieces and #name<=96 and utf8.len(name) and utf8.len(name)<=24 and name:find('%S') and not name:find('%c') then
             output[#output+1]={id=p.id,name=name,wear=pieces}
         elseif not reading then return nil end
@@ -143,7 +162,7 @@ local function list(owner)
         local model=available(profile.jdm_ped)
         row.body=validBody(profile.body)
         row.preset=model and model.id
-        row.wear=model and outfit(model,profile.wear or {}) or {}
+        row.wear=model and outfit(model,profile.wear or {},true) or {}
         row.looks=looksOf(profile.looks or {},true) or {}
         row.created,row.description=profile.created,profile.description
         row.appearance=nil

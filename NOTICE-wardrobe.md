@@ -1,6 +1,7 @@
 # Wardrobe catalog: credits and licences
 
-The JDM standalone release includes a subset of 785 entries. The following upstream notice describes the larger source catalogue.
+JDM includes 5,046 wardrobe entries. Additional IDs, item names and swatches were matched against [rage.tools](https://github.com/ragetools/vi-data) and Kerosene's wardrobe categories.
+NPC identifiers use Kerosene's ped list and the human body records in [GTA VI data dumps](https://github.com/DurtyFree/gta-vi-data-dumps), cross-checked with rage.tools and [gta6-native-db](https://github.com/OnlyMoisties/gta6-native-db). The following upstream notice describes the larger source catalogue.
 
 The editor's wardrobe pages (hair, beards, makeup, nails, tattoos, clothes, jewellery and accessories) use a
 catalog of the game's named wardrobe pieces: `source/src/wardrobe.inc`, about 6,300 pieces in 43 kinds.

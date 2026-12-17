@@ -34,6 +34,7 @@
 
         <section id="editor" hidden>
             <nav id="sections" aria-label="Character creator"></nav>
+            <nav id="categoryRail" aria-label="Wardrobe categories" hidden></nav>
             <aside class="drawer">
                 <form id="characterForm">
                     <header><div class="monogram">JD</div><div><div class="brandline">JDM VI:MP &nbsp; / &nbsp; <span id="editorSlot"></span></div><h1 id="editorTitle"></h1><p id="look"></p></div></header>
@@ -44,19 +45,57 @@
                     </div>
                 </form>
                 <div class="bar"><h2 id="choices"></h2><button id="random">Shuffle</button></div>
+                <p id="previewStatus" aria-live="polite"></p>
+                <button id="wearSolo" type="button" hidden></button>
                 <div id="groups"></div>
                 <input id="filter" type="search" placeholder="Search by name or colour" aria-label="Search catalogue">
+                <div id="wardrobeTools" hidden>
+                    <select id="stylePick" aria-label="Style"></select>
+                    <select id="shadePick" aria-label="Colour family" title="Approximate colour family"></select>
+                    <select id="showPick" aria-label="Show pieces">
+                        <option value="all">All pieces</option><option value="stars">Favourites</option>
+                        <option value="reported">Reported (17)</option><option value="extra">Also check (5)</option>
+                        <option value="new">Unrated</option><option value="fits">Fits</option>
+                        <option value="issues">Missing / clips</option><option value="unsure">Unsure</option>
+                    </select>
+                    <button id="fitOpen" type="button" aria-pressed="false">Clothing Lab</button>
+                </div>
+                <div id="fitBox" hidden>
+                    <div><select id="fitPiece" aria-label="Equipped piece"></select><button type="button" id="fitExport">Report</button></div>
+                    <p id="fitHint"></p>
+                    <div id="fitVotes"></div>
+                </div>
+                <div id="textureLine" hidden>
+                    <div><strong>Textures</strong><span><i id="textureChip"></i><span id="textureName"></span></span></div>
+                    <button id="texturePrev" type="button" aria-label="Previous texture">‹</button>
+                    <output id="textureIndex" aria-live="polite"></output>
+                    <button id="textureNext" type="button" aria-label="Next texture">›</button>
+                </div>
                 <div id="presetGrid"></div>
+                <div id="pages" hidden>
+                    <button type="button" id="pageBack">Previous</button>
+                    <span id="pagePosition"></span>
+                    <button type="button" id="pageNext">Next</button>
+                </div>
                 <details id="looksPanel"><summary>Saved looks <span id="lookCount"></span></summary>
                 <div class="lookLine"><input id="lookName" maxlength="24" placeholder="Name this look" aria-label="Look name"><button id="saveLook">Add</button></div>
                 <div id="looksList"></div><p>Changes save when you finish.</p></details>
                 <div id="equipped"></div>
                 <div class="info"><span id="count"></span><button id="reset" hidden>Reset outfit</button><button id="labOpen" hidden>Face Lab</button><button id="partIds">Part IDs</button></div>
-                <p id="previewStatus" aria-live="polite"></p>
             </aside>
             <div id="viewport">
                 <div id="previewCover" aria-live="polite"><div class="preview-cover-card"><span class="preview-spinner" aria-hidden="true"></span><span id="previewCoverText">Preparing character…</span></div></div>
                 <div class="toolbar"><button id="back">Back</button><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="compare">Before</button><button form="characterForm" type="submit" id="saveCharacter">Finish →</button></div>
+                <aside id="wearing" hidden aria-label="Wearing">
+                    <header><strong>Wearing</strong><span id="layerCount"></span>
+                        <button id="foldWearing" aria-label="Toggle wearing panel">−</button></header>
+                    <div id="layerBody">
+                        <div id="layers"></div>
+                        <details id="unmapped" hidden><summary id="unknownCount"></summary><div id="unknownList"></div></details>
+                        <footer><button id="layerRefresh" aria-label="Refresh outfit" title="Refresh outfit">↻</button>
+                            <button id="layerUndo">Undo</button><button id="clearLayers">Remove all</button></footer>
+                    </div>
+                </aside>
                 <div id="rotateArea" aria-label="Drag to rotate, scroll to zoom"></div>
                 <div id="previewTools">
                     <div id="frames">
@@ -68,6 +107,12 @@
                 <div class="hint">Drag to rotate &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Ctrl + Z to undo</div>
             </div>
         </section>
+        <dialog id="fitDialog" aria-labelledby="fitHeading">
+            <header><h2 id="fitHeading">Clothing Lab</h2><button id="fitClose">Done</button></header>
+            <p>Local observations only. Select the report and press Ctrl+C to share.</p>
+            <textarea id="fitReport" aria-label="Clothing report" readonly></textarea>
+            <button id="fitSelect">Select all</button>
+        </dialog>
         <dialog id="faceLab" aria-labelledby="labHeading">
     <header><div><small>LOCAL PREVIEW</small><h2 id="labHeading">Face Lab</h2></div><button id="labExit">Done</button></header>
     <p id="labModel"></p>
