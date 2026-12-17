@@ -71,3 +71,9 @@ The export returns nil until entry. The local events `jdm_creator:characterSelec
 ## Community
 
 [Open an issue](https://github.com/BIGxMIGS/jdm_creator/issues) with your VI:MP versions, preset, reproduction steps and expected result. Remove player identifiers and credentials before sharing logs. See [Contributing](CONTRIBUTING.md) for the pull request workflow and [wardrobe credits](NOTICE-wardrobe.md) for third-party notices.
+
+### Face Lab (local tests only)
+
+On the custom #233 client, load a character in the editor and choose Face Lab next to Part IDs. Unmapped means the ID is outside this creator's known body axes. It does not guarantee a facial feature. The client excludes head scale and age. Select All controls to compare a known body axis. Drag horizontally to test an offset from -0.50 to +0.50, rotate, reset and use Done to restore the previous preview. Switching controls discards the preceding offset.
+
+Save note stores one observation per model and ID in client resource KVP. Clear the text and save to remove it. Save the note before switching controls. Expand Model report, choose Select all and press Ctrl+C to copy this model's IDs and saved observations. No experimental values are written to characters or sent to peers. Disable faceLab in entry_config.lua outside the local test kit.

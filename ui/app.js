@@ -365,6 +365,7 @@ function renderStudio(){
     $('redo').disabled=!future.length||!!comparison;
     $('compare').disabled=!comparison&&(!originalDraft||same(snapshot(),originalDraft));
     $('compare').textContent=comparison?'Return to edit':'Before';
+    $('labOpen').disabled=!previewed||!!comparison||locked();
     $('reset').hidden=!catalogue.length;
     $('reset').disabled=!!comparison;
 }
@@ -641,6 +642,106 @@ $('homeCamera').onclick = () => {
     void scene('camera',{reset:true});
 };
 $('reset').onclick = ()=>run(()=>changeLook(targetPreset,{}));
+// Probes are deliberately separate from the character form and undo history.
+const labDialog=$('faceLab'), labRange=$('labRange');
+let scan,visibleControls=[],selectedControl,pump,queuedProbe,previousView;
+const labMessage=text=>$('labMsg').textContent=text;
+const identify=c=>c.known?measures[c.known.index-1]+(c.known.side===2?' (-)':' (+)'):'Unmapped';
+async function labCall(op,fields={}){
+    const reply=await scene('faceLab',{op,token:scan?.token,...fields});
+    if(!reply.ok)throw Error(reply.error||'Request failed. Try again.');
+    return reply;
+}
+function labReport(){
+    $('labReport').value=['JDM Face Lab | '+scan.model+' | '+targetPreset,
+        'Control ID | Original value | Mapping | Observation',
+        ...scan.controls.map(c=>[c.id,c.base.toFixed(4),identify(c),c.note].join(' | '))].join('\n');
+}
+function probe(value){
+    labRange.value=value;labRange.refreshFill();
+    $('labNumber').textContent=(value>0?'+':'')+(value/100).toFixed(2);
+    if(!selectedControl)return;
+    queuedProbe={id:selectedControl.id,offset:value};
+    if(!pump)pump=(async()=>{
+        while(queuedProbe){
+            const current=queuedProbe;queuedProbe=null;
+            try{await labCall('try',current)}
+            catch(e){labMessage(e.message)}
+        }
+    })().finally(()=>{pump=null});
+}
+function chooseControl(index){
+    if(selectedControl)probe(0);
+    selectedControl=visibleControls[index];
+    const c=selectedControl;
+    $('labChoice').selectedIndex=c?index:-1;
+    for(const id of ['labRange','labZero','labNote','labSave'])$(id).disabled=!c;
+    $('labPrev').disabled=!c||index<=0;
+    $('labNext').disabled=!c||index>=visibleControls.length-1;
+    $('labBase').textContent=c?(index+1)+' / '+visibleControls.length+'  ·  '+c.id+'  ·  Base '+c.base.toFixed(4):'No matches. Try All controls or another ped.';
+    $('labNote').value=c?.note||'';
+    labMessage('');
+    labRange.value=0;labRange.refreshFill();$('labNumber').textContent='0.00';
+}
+function filterControls(){
+    const filter=$('labFilter').value,text=$('labFind').value.trim().toLowerCase().replace(/^0x/,'');
+    visibleControls=scan.controls.filter(c=>(filter==='all'||(filter==='notes'?c.note:!c.known))&&
+        [c.id,identify(c),c.note].join(' ').toLowerCase().includes(text));
+    $('labChoice').replaceChildren(...visibleControls.map(c=>new Option(c.id+' · '+(c.note||identify(c)),c.id)));
+    chooseControl(0);
+}
+$('labFilter').onchange=$('labFind').oninput=filterControls;
+$('labChoice').onchange=()=>chooseControl($('labChoice').selectedIndex);
+$('labPrev').onclick=()=>chooseControl($('labChoice').selectedIndex-1);
+$('labNext').onclick=()=>chooseControl($('labChoice').selectedIndex+1);
+$('labZero').onclick=()=>probe(0);
+$('labSelect').onclick=()=>{$('labReport').focus();$('labReport').select()};
+$('labSave').onclick=async()=>{
+    const c=selectedControl,note=$('labNote').value.trim();
+    if(!c)return;
+    try{
+        await labCall('note',{id:c.id,note});
+        c.note=note;labReport();
+        if(c===selectedControl){
+            $('labChoice').selectedOptions[0].textContent=c.id+' · '+(note||identify(c));
+            labMessage(note?'Note saved locally.':'Note removed.');
+        }
+    }catch(e){labMessage(e.message)}
+};
+bindRange($('labRow'),labRange);
+labRange.oninput=()=>probe(Number(labRange.value));
+let labAngle=0;
+for(const [id,turn] of [['labLeft',-30],['labFront',0],['labRight',30]]){
+    $(id).onclick=()=>{labAngle=turn?labAngle+turn:0;void scene('camera',{angle:labAngle})};
+}
+$('labOpen').onclick=()=>run(async()=>{
+    if(!previewed||comparison||locked())return;
+    scan=await labCall('scan');
+    scan.controls=values(scan.controls).sort((a,b)=>Number(!!a.known)-Number(!!b.known)||a.id.localeCompare(b.id));
+    const count=scan.controls.filter(c=>!c.known).length;
+    $('labModel').textContent=scan.model+' · '+count+' unmapped of '+scan.controls.length;
+    $('labFilter').value=count?'new':'all';$('labFind').value='';
+    previousView={frame,angle,zoom:Number($('zoom').value)};
+    labAngle=0;selectedControl=null;
+    labDialog.showModal();filterControls();labReport();
+    await scene('camera',{frame:'face',angle:0,zoom:1});
+});
+async function leaveLab(){
+    if($('labExit').disabled)return;
+    $('labExit').disabled=true;labRange.disabled=true;
+    try{
+        if(pump)await pump;
+        await labCall('leave');
+    }catch(e){$('previewStatus').textContent=e.message+' Reapplying your body.';updateBody()}
+    finally{
+        scan=selectedControl=null;labDialog.close();$('labExit').disabled=false;
+        void scene('camera',previousView);
+    }
+}
+$('labExit').onclick=leaveLab;
+labDialog.oncancel=e=>{e.preventDefault();void leaveLab()};
+labDialog.onkeydown=e=>e.stopPropagation();
+
 $('partIds').onclick=()=>run(async()=>{
     const data=await scene('parts');
     $('partReport').value=data.report||'Outfit data unavailable.';
@@ -733,6 +834,7 @@ function start() {
         }
         catalogue=values(ready.wardrobe);
         wardrobeUnavailable=catalogue.length?'':(ready.wardrobeError || 'This client lacks individual clothing support.')+' Presets remain available and saved outfits are kept.';
+        $('labOpen').hidden=!ready.faceLab;
         bodyMode=ready.bodyMode;
         bodyReady=ready.bodyReady===true;
         originalGroup = ready.originalGroup;

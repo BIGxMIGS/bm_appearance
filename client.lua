@@ -681,12 +681,76 @@ RegisterNUICallback('characterInterface', function(data, reply)
     local ped = PlayerPedId()
     if ped ~= 0 and DoesEntityExist(ped) then rememberPlayer(ped) end
     bodyReady=probeBody()
-    reply({ok = true, bodyReady=bodyReady, bodyMode=bodyMode, wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
+    reply({ok = true, bodyReady=bodyReady, bodyMode=bodyMode, faceLab=JDMEntry.faceLab and bodyReady and bodyMode=='offsets', wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
 end)
+
+-- Private lab. Only IDs enumerated on the current local ped are accepted.
+local lab,labSerial=nil,0
+local function labRequest(data)
+    if not JDMEntry.faceLab or not bodyReady or bodyMode~='offsets' or type(GetPedBodyShape)~='function' then
+        return {ok=false,error='Requires the Creator Lab body client.'}
+    end
+    local ped=PlayerPedId()
+    local model=('%016X'):format(GetEntityModel(ped))
+    if lab and (lab.ped~=ped or lab.model~=model) then lab=nil end
+    if data.op=='scan' then
+        if lab and not SetPedBodyShape(ped,lab.base) then return {ok=false,error='Cannot restore previous session.'} end
+        local controls,why=GetPedBodyControls(ped)
+        if not controls then return {ok=false,error=why or 'Ped not ready.'} end
+        local known,rows,ids={},{},{}
+        for i,pair in ipairs(axes) do
+            for j,id in ipairs(pair) do known[id]={index=i,side=j} end
+        end
+        local prefix='face_lab_v1_'..model..'_'
+        for _,c in ipairs(controls) do
+            if not ids[c.id] then
+                local note=GetResourceKvpString(prefix..c.id)
+                local item={id=c.id,base=c.value,known=known[c.id],note=note or ''}
+                rows[#rows+1]=item
+                ids[c.id]=item
+            end
+        end
+        labSerial=labSerial+1
+        lab={token=labSerial,model=model,ped=ped,ids=ids,base=GetPedBodyShape(ped) or {},prefix=prefix}
+        return {ok=true,token=labSerial,model=model,controls=rows}
+    end
+    if not lab or data.token~=lab.token then return {ok=false,error='Model changed. Reopen the lab.'} end
+    if data.op=='leave' then
+        local ok,why=SetPedBodyShape(ped,lab.base)
+        if ok then lab=nil end
+        return {ok=ok,error=why}
+    end
+    local item=lab.ids[data.id]
+    if not item then return {ok=false,error='Unknown control on this ped.'} end
+    if data.op=='note' then
+        local text=data.note
+        if type(text)~='string' or #text>400 or text:find('%c') then return {ok=false,error='Use one short line.'} end
+        local key=lab.prefix..item.id
+        if text=='' then DeleteResourceKvp(key) else SetResourceKvp(key,text) end
+        return {ok=(GetResourceKvpString(key) or '')==text}
+    end
+    local value=data.offset
+    if data.op~='try' or type(value)~='number' or value%1~=0 or math.abs(value)>50 then
+        return {ok=false,error='Invalid preview offset.'}
+    end
+    local draft={}
+    for id,v in pairs(lab.base) do draft[id]=v end
+    if value~=0 then draft[item.id]=(draft[item.id] or 0)+value/100 end
+    local ok,why=SetPedBodyShape(ped,draft)
+    return {ok=ok,error=why}
+end
 
 RegisterNUICallback('characterScene', function(data, reply)
     if not opened or not inEntry or type(data) ~= 'table' or staging then return reply({ok = false}) end
     local action = data.action
+    if action=='faceLab' then
+        local ok,result=pcall(labRequest,data)
+        return reply(ok and result or {ok=false,error='Could not inspect this model.'})
+    end
+    if lab and action~='camera' then
+        if lab.ped==PlayerPedId() then SetPedBodyShape(lab.ped,lab.base) end
+        lab=nil
+    end
     if action=='body' then
         return reply({ok=bodyReady and shape(PlayerPedId(),data.body)})
     end

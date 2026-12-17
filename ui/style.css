@@ -178,3 +178,20 @@ dialog footer{display:flex;justify-content:space-between}
 .sculpt input::-webkit-slider-runnable-track,.lens input::-webkit-slider-runnable-track{height:7px;border-radius:8px;background:linear-gradient(90deg,var(--accent) var(--fill,50%),#44454d var(--fill,50%))}
 .sculpt input::-webkit-slider-thumb,.lens input::-webkit-slider-thumb{appearance:none;width:20px;height:20px;border-radius:50%;margin-top:-6.5px;background:var(--accent);border:2px solid #ffc0a7;box-shadow:0 1px 5px #0008}
 .dragging input::-webkit-slider-thumb{box-shadow:0 0 0 5px #ff865b33}
+
+#editor #labOpen,#faceLab #labExit{background:var(--accent);color:#171518;font-weight:700}
+#faceLab{position:fixed;inset:0 auto 0 1.2vw;margin:auto 0;width:clamp(330px,33vw,480px);max-width:92vw;max-height:94vh;overflow:auto;background:#131419;border:1px solid #45454c;color:#f7f7fa;padding:20px;border-radius:15px;box-shadow:0 12px 34px #0007;font:14px/1.45 'Segoe UI',sans-serif}
+#faceLab::backdrop{background:linear-gradient(90deg,#07070bdf,transparent 45%)}
+#faceLab header,.labLine{display:flex;align-items:center;justify-content:space-between;gap:7px;margin-bottom:12px}
+#faceLab h2{margin:0;font-size:22px}
+#faceLab small,#labMsg{color:var(--accent);font-weight:700}
+#faceLab p{color:#c4c5cc;font-size:13px;margin:10px 0}
+#faceLab button,#faceLab select,#faceLab input:not([type=range]),#faceLab textarea{color:white;background:#272830;border:1px solid #43444d;border-radius:7px;padding:8px 10px;font:inherit;min-width:0}
+#faceLab button,#faceLab summary{cursor:pointer}
+#faceLab button:hover{border-color:var(--accent)}
+#faceLab button:disabled{opacity:.38;cursor:default}
+#faceLab input:not([type=range]),#labChoice{flex:1}
+#faceLab textarea{display:block;width:100%;height:130px;margin:9px 0;font:12px/1.5 Consolas,monospace;user-select:text}
+#labRow{margin-bottom:10px}
+#faceLab #labMsg{color:var(--accent);min-height:1.4em}
+#labModel,#labBase{font-variant-numeric:tabular-nums}
