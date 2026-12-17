@@ -1,8 +1,20 @@
 # JDM Character Creator [WORK IN PROGRESS]
+## Body sliders and Face Lab
+
+The development version includes **36 body sliders plus overall size**, full-row dragging, undo, comparison and per-character saves. Choose **Body** in the editor on a compatible client. Other players need compatible clients to see the shape.
+
+**Client requirements** — This repository contains the Lua resource and its UI. The native functions come from a compatible VI:MP client. The editor detects the available API and hides unsupported tools. See [client compatibility](#client-compatibility) before installing.
+
+**Face Lab** is a local inspector for the model-specific API. Its 13 provisional labels for the male Yoga model are research leads. They include glasses and ear adjustments. They are not confirmed universal face sliders. Saved notes stay on the testing PC.
+
+[Download the current source](https://github.com/BIGxMIGS/jdm_creator/archive/refs/heads/main.zip) and rename the extracted folder to `jdm_creator`. The older 0.1.5 release predates these changes.
+
+## Roadmap
+
 Hoping this will be a community built project for us all this is a good base.
 Roadmap is:
 - get the clothing attaching properly
-- get bodysliders for all sections
+- verify more model-specific face and body controls
 - clothing snapshot system to auto show all clothing by picture even addon stuff in the future
 - get all peds listed instead of just grouped ones (was easier right now for building around learning about metaped etc)
 - snapshot system for peds aswell so its all automatic and clean
@@ -47,9 +59,9 @@ The faster wardrobe application from [RNGD-Development’s PR #3](https://github
 
 ### Experimental body editor
 
-The **Body** tab supports two alternative client APIs. [VI-MP PR #233](https://github.com/VI-MP/VI-MP/pull/233) offers model-specific offsets and separate scale. Controls absent from the current ped are disabled. The editor offers whole percentages from 95 to 115 on this path, with the actual result limited by the model. Credits for body control research go to **KLVS and Z-ROX**, with control names by SixNG.
+The **Body** tab supports two alternative client APIs. The model-specific path uses `GetPedBodyControls`, `SetPedBodyShape`, `SetPedBodyScale` and `ResetPedBody`. Face Lab also reads `GetPedBodyShape`. [VI-MP PR #233](https://github.com/VI-MP/VI-MP/pull/233) offers model-specific offsets and separate scale. Controls absent from the current ped are disabled. The editor offers whole percentages from 95 to 115 on this path, with the actual result limited by the model. Credits for body control research go to **KLVS and Z-ROX**, with control names by SixNG.
 
-The other path requires a client implementing [VI-MP PR #184 by T0YY](https://github.com/VI-MP/VI-MP/pull/184) and a supported game build. This integration targets draft revision `023c48b` (game 1.0.2.1) with `body_shape=1` in the client's `vimp.ini`. The resource checks both the API and the actual setter. Installing the resource alone cannot enable this feature.
+The other path requires the ordered-array API from [VI-MP PR #184 by T0YY](https://github.com/VI-MP/VI-MP/pull/184), also submitted in [#282](https://github.com/VI-MP/VI-MP/pull/282). This integration targets draft revision `023c48b` (game 1.0.2.1) with `body_shape=1` in the client's `vimp.ini`. The resource checks both the API and the actual setter. Installing the resource alone cannot enable this feature.
 
 Use the region tabs for 36 shape adjustments and overall size (100–125% on #184). Reset body, undo, redo and Before work in the editor. Finish saves the measurements in the character's appearance. Named outfits affect clothing only. Clients without body support keep existing measurements when editing clothing. The original-player spawn option bypasses local morphs.
 
