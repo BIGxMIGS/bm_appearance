@@ -155,9 +155,17 @@ function status(message = '') {
     $('status').textContent = message;
 }
 
+function setPreviewCover(visible, message = 'Preparing character…') {
+    const cover = $('previewCover');
+    if (!cover) return;
+    $('previewCoverText').textContent = message;
+    cover.classList.toggle('is-ready', !visible);
+}
+
 function show(view) {
     for (const id of ['loading', 'picker', 'editor', 'spawn']) $(id).hidden = id !== view;
     $('app').classList.toggle('roster',view==='picker');
+    if (view !== 'picker') $('app').classList.remove('roster-covering');
     $('app').classList.toggle('studio', view === 'editor');
     $('location').textContent = {editor: 'Character creator', spawn: 'Spawn selection'}[view] || 'Character selection';
 }
@@ -213,20 +221,24 @@ async function selectSlot(slot) {
     $('editAppearance').textContent = !rules.editing && rows.get(slot)?.preset ? 'Preview character' : 'Edit appearance';
     const row=rows.get(slot);
     if(!row?.preset || row.archived){
+        $('app').classList.add('roster-covering');
         $('slotCount').textContent=rows.size+' / 5 used';
         await scene('close');
         status(row && !row.archived?'Choose an appearance to preview this character.':'');
         return;
     }
+    $('app').classList.add('roster-covering');
     $('slotCount').textContent=rows.size+' / 5 used · Citizen '+row.citizen_id;
     status('Loading character…');
     const result=await scene('preview',{preset:row.preset,body:row.body,wear:row.wear,frame:'body',reposition:true});
     originalGroup=result.originalGroup || originalGroup;
-    if(!result.ok) await scene('close');
+    if(result.ok) $('app').classList.remove('roster-covering');
+    else await scene('close');
     status(result.ok?'':result.error || 'Preview unavailable. You can still edit this character.');
 }
 
 async function picker() {
+    $('app').classList.add('roster-covering');
     show('picker');
     $('slotCount').textContent = rows.size + ' / 5 used';
     $('slotGrid').replaceChildren();
@@ -510,6 +522,8 @@ async function previewDefault(id, message) {
 }
 
 async function previewPreset(id,next,reposition=false) {
+    const switchingModel = reposition || !previewed || previewed !== id;
+    if (switchingModel) setPreviewCover(true, 'Preparing character…');
     targetPreset = id;
     wear = next;
     previewed = undefined;
@@ -525,11 +539,13 @@ async function previewPreset(id,next,reposition=false) {
         wear = {};
         const fallback = await scene('preview',{preset:id,wear,body,frame});
         previewed = fallback.ok ? id : undefined;
+        setPreviewCover(!fallback.ok, fallback.error || 'Preparing character…');
         $('previewStatus').textContent = fallback.ok ? wardrobeUnavailable : fallback.error;
         renderStudio();
         return;
     }
     previewed = result.ok ? id : undefined;
+    setPreviewCover(!result.ok, result.error || 'Preparing character…');
     $('previewStatus').textContent = result.ok ? result.warning || wardrobeUnavailable || '' : result.error || 'Choose another option to retry.';
     renderStudio();
     return result;
@@ -559,6 +575,7 @@ async function openEditor(slot) {
     for (const [slot,id] of Object.entries(initial)) {
         if (!piece(id) || !allowed(piece(id))) delete initial[slot];
     }
+    setPreviewCover(true, 'Preparing character…');
     show('editor');
     if (!row) form.elements.first_name.focus();
     markFrame();

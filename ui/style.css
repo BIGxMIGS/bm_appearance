@@ -60,7 +60,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .status { min-height: 20px; margin-top: 12px; color: #ffbd9c; }
 
 :root { --accent:#f1ca89; --border:#ffffff25; --muted:#cdc6bd; }
-#app { background:radial-gradient(ellipse at 50% 20%,#47382aee,#100f12fa 75%); }
+#app { background:radial-gradient(ellipse at 50% 20%,#47382aee,#100f12 75%), #100f12; }
 button,.slot { border-radius:9px; }
 .slot-name,.slot-meta { overflow-wrap:anywhere; }
 .slot-symbol { font-size:19px; color:var(--accent); }
@@ -118,6 +118,12 @@ button[aria-pressed=true] .badge{background:var(--accent);padding:.18em .48em;bo
 #viewport{position:relative;min-width:0;display:flex;flex-direction:column;align-items:flex-end;padding:1.15em;gap:.8em;background:linear-gradient(#0005,transparent 18% 80%,#0006)}
 #rotateArea{flex:1;align-self:stretch;cursor:grab;touch-action:none}
 #rotateArea:active{cursor:grabbing}
+#previewCover{position:absolute;inset:0;z-index:1;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 20%,#2a221d,#100f12 75%);transition:opacity .22s ease}
+#previewCover.is-ready{opacity:0;pointer-events:none}
+.preview-cover-card{display:flex;align-items:center;gap:.75em;padding:.75em 1.2em;border-radius:.72em;background:#101115eb;border:1px solid var(--line);color:#e8e8ec;font-weight:600}
+.preview-spinner{width:1em;height:1em;border-radius:50%;border:2px solid #ffffff2b;border-top-color:var(--accent);animation:jdm-spin .8s linear infinite}
+@keyframes jdm-spin{to{transform:rotate(360deg)}}
+.toolbar,#previewTools,.hint{position:relative;z-index:2}
 .toolbar,#frames,.lens,.hint{border-radius:.72em;background:#101115ef;box-shadow:0 6px 24px #0003;padding:.34em;border:1px solid var(--line);flex-wrap:wrap}
 #editor #saveCharacter,#frames button[aria-pressed=true]{background:#faf8f6;color:#1c1a1d}
 #editor #saveCharacter{background:var(--accent);padding-inline:1.6em}
@@ -147,6 +153,7 @@ dialog footer{display:flex;justify-content:space-between}
 .readonly #looksPanel{display:none}
 
 #app.roster{background:linear-gradient(90deg,#10101977,transparent 65%),linear-gradient(0deg,#090b10ed,transparent 42%);align-content:start;padding:3vh 4vw;height:100dvh;overflow:auto}
+#app.roster.roster-covering{background:radial-gradient(ellipse at 50% 20%,#302620,#100f12 75%)}
 .roster .masthead,.roster #picker,.roster .status{width:100%;max-width:none}
 .roster .masthead{background:#12141bee;padding:12px 20px;margin:0}
 .roster #picker{display:flex;flex-direction:column;min-height:79vh}
