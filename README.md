@@ -43,11 +43,15 @@ Choose a slot, enter a name, select a preset, preview clothing and pick a spawn 
 
 The server resource does not install client patches. Preset selection can work without direct wardrobe editing. Individual changes depend on the outfit functions available in your VI:MP client. The editor checks for `GetPlayerOutfit` and supports `SetPlayerOutfitPiece` on compatible clients. Some builds require the corresponding outfit features to be enabled.
 
+The faster wardrobe application from [RNGD-Development’s PR #3](https://github.com/BIGxMIGS/jdm_creator/pull/3) is included. Body sliders update independently of wardrobe changes.
+
 ### Experimental body editor
 
-The **Body** tab requires a client implementing [VI-MP PR #184 by T0YY](https://github.com/VI-MP/VI-MP/pull/184) and a supported game build. This integration targets draft revision `023c48b` (game 1.0.2.1) with `body_shape=1` in the client's `vimp.ini`. The resource checks both the API and the actual setter. Installing the resource alone cannot enable this feature.
+The **Body** tab supports two alternative client APIs. [VI-MP PR #233](https://github.com/VI-MP/VI-MP/pull/233) offers model-specific offsets and separate scale. Controls absent from the current ped are disabled. The editor offers whole percentages from 95 to 115 on this path, with the actual result limited by the model. Credits for body control research go to **KLVS and Z-ROX**, with control names by SixNG.
 
-Use the region tabs for 36 shape adjustments and overall size (100–125%). Reset body, undo, redo and Before work in the editor. Finish saves the measurements in the character's appearance. Named outfits affect clothing only. Clients without body support keep existing measurements when editing clothing. The original-player spawn option bypasses local morphs.
+The other path requires a client implementing [VI-MP PR #184 by T0YY](https://github.com/VI-MP/VI-MP/pull/184) and a supported game build. This integration targets draft revision `023c48b` (game 1.0.2.1) with `body_shape=1` in the client's `vimp.ini`. The resource checks both the API and the actual setter. Installing the resource alone cannot enable this feature.
+
+Use the region tabs for 36 shape adjustments and overall size (100–125% on #184). Reset body, undo, redo and Before work in the editor. Finish saves the measurements in the character's appearance. Named outfits affect clothing only. Clients without body support keep existing measurements when editing clothing. The original-player spawn option bypasses local morphs.
 
 Only selected appearances are sent to other active characters in the same routing bucket at entry. Observers also need a compatible client. Live previews stay private. Test model changes, respawn, logout and visibility with two compatible clients before deployment. This draft integration has no automatic cross-bucket refresh.
 

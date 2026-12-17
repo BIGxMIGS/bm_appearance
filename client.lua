@@ -584,16 +584,61 @@ local function selectorReady()
     return false
 end
 
--- The PR's SupportsBodyShape only reports the binding. Probe the real setter
--- once on the ready local ped to also check the opt-in and game build.
-local bodyReady=false
+-- Two incompatible draft APIs. Control order and paired IDs follow VI-MP
+-- #184 (T0YY). #233 exposes offsets keyed by hex ID and a separate scale.
+-- Body-control research by KLVS and Z-ROX. Control names by SixNG.
+local bodyReady,bodyMode=false,nil
+local axes={
+    {'fbc18785','47164eb7'},{'f8ca1901'},{'377b0101','48f90678'},{'f9bc636e','12b6dd5f'},
+    {'b3e7142f','36c800c8'},{'8a7d0c78','b2efcb7f'},{'f9dc7b4c','c7717edf'},{'a064c82b','9b89a2b0'},
+    {'efc858c0','74a5940e'},{'860a629a'},{'a1aede2a'},{'b0c81e7f','9ffec641'},
+    {'3f088cd7'},{'0978bf99','596b89f1'},{'fc1aaed3'},{'6c83d62b'},
+    {'a64a2b22','ee16a69c'},{'b65f7951','1d70bfc2'},{'2267feeb'},{'5a502ae2'},
+    {'525a6395','7636ca63'},{'9e37dc2e'},{'4c92b04a','b3925c52'},{'798aa11f'},
+    {'6d8264ca','fb039566'},{'ab82da7b'},{'c8a41369','5a7029e5'},{'37657a6b'},
+    {'c0fd5915'},{'a981e727'},{'7e5f130b','49c5ac98'},{'33c4e1ea'},
+    {'722b3991','e79422cf'},{'083e8443'},{'334633c1','efc4dbff'},{'97d111cf'}
+}
+local function applyShape(ped,values)
+    if bodyMode=='array' then
+        if not values or not values[37] then return SetPedBodyShape(ped,{}) end
+        local data={table.unpack(values,1,37)}
+        data[37]=math.max(100,data[37])
+        return SetPedBodyShape(ped,data)
+    end
+    if bodyMode~='offsets' then return false end
+    if not values or not values[37] then return ResetPedBody(ped) end
+    local controls=GetPedBodyControls(ped)
+    if not controls then return false end
+    local has,offsets,available={},{},{}
+    for _,control in ipairs(controls) do has[control.id]=true end
+    for i,pair in ipairs(axes) do
+        local positive,negative=pair[1],pair[2]
+        available[i]=has[positive] or false
+        local v=values[i]/100
+        if available[i] and v~=0 then
+            if v<0 and has[negative] then offsets[negative]=-v
+            else offsets[positive]=v end
+        end
+    end
+    if not SetPedBodyShape(ped,offsets) then return false end
+    return SetPedBodyScale(ped,math.min(115,values[37])/100),available
+end
 local function shape(ped,values)
     if not ped or ped==0 or not DoesEntityExist(ped) then return false end
-    local ok,result=pcall(SetPedBodyShape,ped,values or {})
-    return ok and result==true
+    local ok,result,available=pcall(applyShape,ped,values)
+    return ok and result==true,ok and available or nil
 end
 local function probeBody()
-    if type(SupportsBodyShape)~='function' or type(SetPedBodyShape)~='function' then return false end
+    bodyMode=nil
+    if type(SetPedBodyShape)~='function' then return false end
+    if type(GetPedBodyControls)=='function' and type(SetPedBodyScale)=='function' and type(ResetPedBody)=='function' then
+        bodyMode='offsets'
+        local ok,controls=pcall(GetPedBodyControls,PlayerPedId())
+        return ok and type(controls)=='table'
+    end
+    if type(SupportsBodyShape)~='function' then return false end
+    bodyMode='array'
     local ok,present=pcall(SupportsBodyShape)
     return ok and present and shape(PlayerPedId(),{})
 end
@@ -636,7 +681,7 @@ RegisterNUICallback('characterInterface', function(data, reply)
     local ped = PlayerPedId()
     if ped ~= 0 and DoesEntityExist(ped) then rememberPlayer(ped) end
     bodyReady=probeBody()
-    reply({ok = true, bodyReady=bodyReady, wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
+    reply({ok = true, bodyReady=bodyReady, bodyMode=bodyMode, wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
 end)
 
 RegisterNUICallback('characterScene', function(data, reply)
@@ -678,7 +723,7 @@ RegisterNUICallback('characterScene', function(data, reply)
     staging = true
     placement = nil
     CreateThread(function()
-        local warning
+        local warning,bodyControls
         local ran, success, problem, unchanged = pcall(function()
             local sameModel=GetEntityModel(PlayerPedId())==tonumber(preset.model)
             local ped, err = applyPed(preset)
@@ -686,8 +731,10 @@ RegisterNUICallback('characterScene', function(data, reply)
             local dressed,why,blocked=dress(ped,preset,(nativeBody or data.defaultOnly) and {} or data.wear)
             if not dressed then return false,why,blocked and sameModel end
             warning=why
-            if bodyReady and not shape(ped,not nativeBody and data.body or {}) then
-                warning='Body preview unavailable on this model.'
+            if bodyReady then
+                local accepted
+                accepted,bodyControls=shape(ped,not nativeBody and data.body or {})
+                if not accepted then warning='Body preview unavailable on this model.' end
             end
             if (action == 'stage' or not camera or data.reposition) and not place(ped, destination)
                 and not (action=='preview' and destination.interior and place(ped,JDMEntry.studio)) then
@@ -712,7 +759,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             print(('[jdm_creator] Character scene failed: %s'):format(success))
             reply({ok = false, error = 'VI:MP could not prepare the character scene.'})
         else
-            reply({ok = success == true, stopRetry=not success and lastAttempt~=nil and not unchanged, warning=warning, unchanged=unchanged, originalGroup = original and original.group, error = not success and problem or nil})
+            reply({ok = success == true, stopRetry=not success and lastAttempt~=nil and not unchanged, warning=warning, bodyControls=bodyControls, unchanged=unchanged, originalGroup = original and original.group, error = not success and problem or nil})
         end
     end)
 end)

@@ -81,7 +81,7 @@ local function validBody(body)
         if type(index)~='number' or index%1~=0 or index<1 or index>37
             or type(value)~='number' or value%1~=0 then return end
         if index==37 then
-            if value<100 or value>125 then return end
+            if value<95 or value>125 then return end
         elseif value< -100 or value>100 then return end
         count=count+1
     end

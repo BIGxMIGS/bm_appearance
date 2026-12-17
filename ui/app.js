@@ -29,7 +29,7 @@ const measures = [
     'Back fat','Back muscle','Neck fat','Neck muscle','Overall size'
 ];
 const bodyOf = row => Array.isArray(row?.body) ? row.body.slice() : [...Array(36).fill(0),100];
-let bodyReady=false, body=bodyOf(), sendingBody, queuedBody;
+let bodyReady=false, bodyMode, bodyControls, body=bodyOf(), sendingBody, queuedBody;
 function updateBody(){
     queuedBody=body.slice();
     if(!sendingBody)sendingBody=(async()=>{
@@ -59,8 +59,10 @@ function drawBody(){
         const label=document.createElement('label'),slider=document.createElement('input');
         const output=span('measurement','');
         const show=()=>output.textContent=body[n-1]+(n===37?'%':'');
-        slider.type='range';slider.min=n===37?100:-100;slider.max=n===37?125:100;
-        slider.value=body[n-1];slider.disabled=!!comparison||!previewed||locked();
+        slider.type='range';const offsets=bodyMode==='offsets';
+        slider.min=n===37?(offsets?95:100):-100;slider.max=n===37?(offsets?115:125):100;
+        slider.value=body[n-1];const absent=bodyControls?.[n-1]===false;
+        slider.disabled=!!comparison||!previewed||locked()||absent;
         let before;
         slider.oninput=()=>{
             if(busy||locked()||comparison)return;
@@ -68,7 +70,10 @@ function drawBody(){
             body[n-1]=Number(slider.value);show();updateBody();
         };
         slider.onchange=()=>{if(before)rememberBody(before);before=null};
-        show();label.append(measures[n-1],output,slider);return label;
+        show();
+        if(absent)output.textContent='Unavailable';
+        if(n===37 && Number(slider.value)!==body[n-1])output.textContent=slider.value+'% · saved '+body[n-1]+'%';
+        label.append(measures[n-1],output,slider);return label;
     }));
     $('count').textContent='36 controls + size';
     $('random').textContent='Reset body';
@@ -455,6 +460,7 @@ async function previewPreset(id,next,reposition=false) {
     renderStudio();
     $('previewStatus').textContent = 'Applying look…';
     const result = await scene('preview',{preset:id,wear,body,frame,reposition});
+    bodyControls=result.bodyControls;
     originalGroup = result.originalGroup || originalGroup;
     if (result.unavailable) {
         wardrobeUnavailable = result.error;
@@ -670,6 +676,7 @@ function start() {
         }
         catalogue=values(ready.wardrobe);
         wardrobeUnavailable=catalogue.length?'':(ready.wardrobeError || 'This client lacks individual clothing support.')+' Presets remain available and saved outfits are kept.';
+        bodyMode=ready.bodyMode;
         bodyReady=ready.bodyReady===true;
         originalGroup = ready.originalGroup;
         presets = ready.presets;
