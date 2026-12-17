@@ -646,7 +646,24 @@ $('reset').onclick = ()=>run(()=>changeLook(targetPreset,{}));
 const labDialog=$('faceLab'), labRange=$('labRange');
 let scan,visibleControls=[],selectedControl,pump,queuedProbe,previousView;
 const labMessage=text=>$('labMsg').textContent=text;
-const identify=c=>c.known?measures[c.known.index-1]+(c.known.side===2?' (-)':' (+)'):'Unmapped';
+// Observations from one man-yoga test. No saved offsets or assumed symmetry.
+const yogaHints={
+    '6f577982':['Head','Lip gap / teeth'],
+    '64ca147f':['Head','Ear height or size'],
+    '82d6a3b7':['Head','Upper ear projection A'],
+    'c092b82e':['Head','Ear projection B'],
+    'd3eecd24':['Head','Ear projection C'],
+    'e9dd4978':['Head','Opposite ear projection'],
+    'af56d3b2':['Head','Apparent head scale'],
+    '1192d2c0':['Accessories','Glasses pivot'],
+    '6efed173':['Accessories','Glasses nose position'],
+    '8118c803':['Accessories','Glasses distance A'],
+    '9c372e56':['Accessories','Glasses distance B'],
+    'e2b7f313':['Accessories','Glasses eye height'],
+    'e196ba4a':['Accessories','Possible chain position']
+};
+const hintFor=c=>scan.model.toUpperCase()==='91E16AFB10DB2C21'?yogaHints[c.id]:undefined;
+const identify=c=>hintFor(c)?hintFor(c)[1]+" (tentative)":c.known?measures[c.known.index-1]+(c.known.side===2?' (-)':' (+)'):'Unmapped';
 async function labCall(op,fields={}){
     const reply=await scene('faceLab',{op,token:scan?.token,...fields});
     if(!reply.ok)throw Error(reply.error||'Request failed. Try again.');
@@ -679,15 +696,18 @@ function chooseControl(index){
     $('labPrev').disabled=!c||index<=0;
     $('labNext').disabled=!c||index>=visibleControls.length-1;
     $('labBase').textContent=c?(index+1)+' / '+visibleControls.length+'  ·  '+c.id+'  ·  Base '+c.base.toFixed(4):'No matches. Try All controls or another ped.';
+    $('labHint').textContent=c&&hintFor(c)?'Tentative · '+hintFor(c)[1]:'';
     $('labNote').value=c?.note||'';
     labMessage('');
     labRange.value=0;labRange.refreshFill();$('labNumber').textContent='0.00';
 }
 function filterControls(){
     const filter=$('labFilter').value,text=$('labFind').value.trim().toLowerCase().replace(/^0x/,'');
-    visibleControls=scan.controls.filter(c=>(filter==='all'||(filter==='notes'?c.note:!c.known))&&
+    const include=c=>filter==='all'||(filter==='notes'&&c.note)||(filter==='new'&&!c.known)||
+        (filter==='unknown'&&!c.known&&!c.note&&!hintFor(c))||hintFor(c)?.[0]===filter;
+    visibleControls=scan.controls.filter(c=>include(c)&&
         [c.id,identify(c),c.note].join(' ').toLowerCase().includes(text));
-    $('labChoice').replaceChildren(...visibleControls.map(c=>new Option(c.id+' · '+(c.note||identify(c)),c.id)));
+    $('labChoice').replaceChildren(...visibleControls.map(c=>new Option(c.id+' · '+(hintFor(c)?.[1]||c.note||identify(c)),c.id)));
     chooseControl(0);
 }
 $('labFilter').onchange=$('labFind').oninput=filterControls;
@@ -703,13 +723,26 @@ $('labSave').onclick=async()=>{
         await labCall('note',{id:c.id,note});
         c.note=note;labReport();
         if(c===selectedControl){
-            $('labChoice').selectedOptions[0].textContent=c.id+' · '+(note||identify(c));
+            $('labChoice').selectedOptions[0].textContent=c.id+' · '+(hintFor(c)?.[1]||note||identify(c));
             labMessage(note?'Note saved locally.':'Note removed.');
         }
     }catch(e){labMessage(e.message)}
 };
 bindRange($('labRow'),labRange);
 labRange.oninput=()=>probe(Number(labRange.value));
+const lamp=$('labLamp');
+bindRange($('labLampRow'),lamp);
+lamp.oninput=()=>{
+    $('labLampValue').textContent=lamp.value;
+    void scene('camera',{light:Number(lamp.value)});
+};
+function markLabView(view){
+    for(const button of $('labViews').children)button.setAttribute('aria-pressed',String(button.dataset.view===view));
+}
+for(const button of $('labViews').children)button.onclick=()=>{
+    markLabView(button.dataset.view);
+    void scene('camera',{frame:button.dataset.view,zoom:1});
+};
 let labAngle=0;
 for(const [id,turn] of [['labLeft',-30],['labFront',0],['labRight',30]]){
     $(id).onclick=()=>{labAngle=turn?labAngle+turn:0;void scene('camera',{angle:labAngle})};
@@ -720,11 +753,16 @@ $('labOpen').onclick=()=>run(async()=>{
     scan.controls=values(scan.controls).sort((a,b)=>Number(!!a.known)-Number(!!b.known)||a.id.localeCompare(b.id));
     const count=scan.controls.filter(c=>!c.known).length;
     $('labModel').textContent=scan.model+' · '+count+' unmapped of '+scan.controls.length;
-    $('labFilter').value=count?'new':'all';$('labFind').value='';
-    previousView={frame,angle,zoom:Number($('zoom').value)};
+    for(const name of ['Head','Accessories']){
+        const opt=Array.from($('labFilter').options).find(o=>o.value===name);
+        opt.hidden=!scan.controls.some(c=>hintFor(c)?.[0]===name);
+    }
+    $('labFilter').value=scan.controls.some(c=>hintFor(c)?.[0]==='Head')?'Head':count?'new':'all';$('labFind').value='';
+    previousView={frame,angle,zoom:Number($('zoom').value),light:Number($('light').value)};
     labAngle=0;selectedControl=null;
     labDialog.showModal();filterControls();labReport();
-    await scene('camera',{frame:'face',angle:0,zoom:1});
+    markLabView('face');lamp.refreshFill();$('labLampValue').textContent=lamp.value;
+    await scene('camera',{frame:'face',angle:0,zoom:1,light:Number(lamp.value)});
 });
 async function leaveLab(){
     if($('labExit').disabled)return;

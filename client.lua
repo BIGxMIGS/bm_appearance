@@ -15,7 +15,7 @@ local camera, viewForward, viewPed
 local placement
 local staging = false
 local orbit, framing, zoom, brightness = 0, 'body', 1, 2.4
-local light, currentLook
+local light, fillLight, currentLook
 local frames = {
     body = {distance=3.35, height=0.0},
     legs = {distance=1.85,height=-0.43},
@@ -58,7 +58,8 @@ local function entryLoop()
         if opened and ped ~= 0 and DoesEntityExist(ped) then hold(ped); rememberPlayer(ped) end
         if opened and camera and framePreview then framePreview(true) end
         if camera and light and brightness > 0 then
-            DrawLightWithRange(light, 255, 235, 210, 5.5, brightness)
+            DrawLightWithRange(light, 255, 245, 237, 5.5, brightness)
+            if fillLight then DrawLightWithRange(fillLight, 218, 232, 255, 4.5, brightness*0.48) end
         end
         Wait(0)
     end
@@ -523,6 +524,7 @@ framePreview=function(refresh)
     local frame = frames[framing]
     local distance, height = frame.distance / zoom, frame.height
     light = vector3(at.x + x*1.45 - y*0.35, at.y + y*1.45 + x*0.35, at.z+1.1)
+    fillLight = vector3(at.x+x*0.9+y*0.85, at.y+y*0.9-x*0.85, at.z+height-0.15)
     SetCamCoord(camera, at.x + x * distance, at.y + y * distance, at.z + height + 0.05, false)
     SetCamFov(camera, 42.0)
     local shift = distance * 0.235
@@ -771,7 +773,7 @@ RegisterNUICallback('characterScene', function(data, reply)
         if data.reset then orbit, zoom, brightness, framing = 0, 1, 2.4, 'body' end
         if frames[data.frame] then framing = data.frame end
         if tonumber(data.zoom) then zoom = math.max(0.7,math.min(1.6,data.zoom)) end
-        if tonumber(data.light) then brightness = math.max(0,math.min(5,data.light)) end
+        if tonumber(data.light) then brightness = math.max(0,math.min(10,data.light)) end
         if tonumber(data.angle) then orbit = data.angle % 360 end
         return reply({ok = framePreview()})
     end

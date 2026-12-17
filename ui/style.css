@@ -195,3 +195,10 @@ dialog footer{display:flex;justify-content:space-between}
 #labRow{margin-bottom:10px}
 #faceLab #labMsg{color:var(--accent);min-height:1.4em}
 #labModel,#labBase{font-variant-numeric:tabular-nums}
+
+#faceLab #labViews button{flex:1}
+#faceLab #labViews [aria-pressed=true]{background:#f4eee8;color:#191a20}
+#faceLab #labHint{color:#ffba94}
+#faceLab #labHint:empty{display:none}
+#labLampRow{margin-bottom:10px}
+@media(max-height:850px){#faceLab{padding:12px}#faceLab p,.labLine,#faceLab header{margin:5px 0}#faceLab .sculpt label{padding:6px 12px;gap:3px}}
