@@ -43,6 +43,14 @@ Choose a slot, enter a name, select a preset, preview clothing and pick a spawn 
 
 The server resource does not install client patches. Preset selection can work without direct wardrobe editing. Individual changes depend on the outfit functions available in your VI:MP client. The editor checks for `GetPlayerOutfit` and supports `SetPlayerOutfitPiece` on compatible clients. Some builds require the corresponding outfit features to be enabled.
 
+### Experimental body editor
+
+The **Body** tab requires a client implementing [VI-MP PR #184 by T0YY](https://github.com/VI-MP/VI-MP/pull/184) and a supported game build. This integration targets draft revision `023c48b` (game 1.0.2.1) with `body_shape=1` in the client's `vimp.ini`. The resource checks both the API and the actual setter. Installing the resource alone cannot enable this feature.
+
+Use the region tabs for 36 shape adjustments and overall size (100–125%). Reset body, undo, redo and Before work in the editor. Finish saves the measurements in the character's appearance. Named outfits affect clothing only. Clients without body support keep existing measurements when editing clothing. The original-player spawn option bypasses local morphs.
+
+Only selected appearances are sent to other active characters in the same routing bucket at entry. Observers also need a compatible client. Live previews stay private. Test model changes, respawn, logout and visibility with two compatible clients before deployment. This draft integration has no automatic cross-bucket refresh.
+
 The optional legacy `SetPlayerOutfitItem` path replaces occupied slots only. It can drop other components or return an incomplete preview. Set `allowLegacyReplacement = false` to disable it. If a preview breaks, reset it or select another preset. A model swap can also affect voice and gameplay mechanics.
 
 ## Server integration

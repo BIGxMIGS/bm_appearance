@@ -165,3 +165,8 @@ dialog footer{display:flex;justify-content:space-between}
 #creatorHint { position:fixed; z-index:500; bottom:8vh; left:50%; transform:translateX(-50%); background:#171518; border:1px solid #efc27c; border-radius:8px; color:#fff; padding:12px 18px; pointer-events:none; }
 
 .creator-credit {display:block;font:11px/1.4 system-ui,sans-serif;color:#ddd4c6;overflow-wrap:anywhere;margin-top:3px}
+#presetGrid.sculpt {grid-template-columns:1fr;gap:.5em;padding-right:.3em}
+.sculpt label {display:grid;grid-template-columns:1fr auto;align-items:center;gap:.55em;background:#1b1c21;border-radius:.65em;padding:.85em 1em;color:#f2efeb;font-size:.92em}
+.sculpt .measurement {color:var(--accent);font-variant-numeric:tabular-nums;font-weight:700}
+.sculpt input {grid-column:1/-1;width:100%;margin:0;accent-color:var(--accent);cursor:pointer}
+.sculpt label:focus-within {outline:1px solid var(--accent);outline-offset:-1px}

@@ -584,6 +584,50 @@ local function selectorReady()
     return false
 end
 
+-- The PR's SupportsBodyShape only reports the binding. Probe the real setter
+-- once on the ready local ped to also check the opt-in and game build.
+local bodyReady=false
+local function shape(ped,values)
+    if not ped or ped==0 or not DoesEntityExist(ped) then return false end
+    local ok,result=pcall(SetPedBodyShape,ped,values or {})
+    return ok and result==true
+end
+local function probeBody()
+    if type(SupportsBodyShape)~='function' or type(SetPedBodyShape)~='function' then return false end
+    local ok,present=pcall(SupportsBodyShape)
+    return ok and present and shape(PlayerPedId(),{})
+end
+
+local remoteBodies={}
+local function clearCopies()
+    for _,copy in pairs(remoteBodies) do
+        if copy.ped then shape(copy.ped,{}) end
+    end
+    remoteBodies={}
+end
+RegisterNetEvent('jdm_creator:body',function(id,values)
+    if not bodyReady or id==GetPlayerServerId(PlayerId()) then return end
+    local old=remoteBodies[id]
+    if old and old.ped then shape(old.ped,{}) end
+    remoteBodies[id]=type(values)=='table' and {values=values} or nil
+end)
+CreateThread(function()
+    while true do
+        Wait(1000)
+        if bodyReady and not inEntry then
+            for id,copy in pairs(remoteBodies) do
+                local player=GetPlayerFromServerId(id)
+                local ped=player~=-1 and GetPlayerPed(player) or 0
+                local model=ped~=0 and DoesEntityExist(ped) and GetEntityModel(ped)
+                if not model then copy.ped=nil
+                elseif copy.ped~=ped or copy.model~=model then
+                    if shape(ped,copy.values) then copy.ped,copy.model=ped,model end
+                end
+            end
+        end
+    end
+end)
+
 RegisterNUICallback('characterInterface', function(data, reply)
     if type(data) ~= 'table' or data.version ~= 2 then return reply({ok = false}) end
     if not inEntry then return reply({ok = true, entered = true}) end
@@ -591,12 +635,16 @@ RegisterNUICallback('characterInterface', function(data, reply)
     focus(true)
     local ped = PlayerPedId()
     if ped ~= 0 and DoesEntityExist(ped) then rememberPlayer(ped) end
-    reply({ok = true, wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
+    bodyReady=probeBody()
+    reply({ok = true, bodyReady=bodyReady, wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
 end)
 
 RegisterNUICallback('characterScene', function(data, reply)
     if not opened or not inEntry or type(data) ~= 'table' or staging then return reply({ok = false}) end
     local action = data.action
+    if action=='body' then
+        return reply({ok=bodyReady and shape(PlayerPedId(),data.body)})
+    end
     if action=='parts' then
         if type(GetPlayerOutfit)~='function' then return reply({ok=false}) end
         local current=reportParts()
@@ -638,6 +686,9 @@ RegisterNUICallback('characterScene', function(data, reply)
             local dressed,why,blocked=dress(ped,preset,(nativeBody or data.defaultOnly) and {} or data.wear)
             if not dressed then return false,why,blocked and sameModel end
             warning=why
+            if bodyReady and not shape(ped,not nativeBody and data.body or {}) then
+                warning='Body preview unavailable on this model.'
+            end
             if (action == 'stage' or not camera or data.reposition) and not place(ped, destination)
                 and not (action=='preview' and destination.interior and place(ped,JDMEntry.studio)) then
                 return false, 'The location is taking too long to load. Try again or choose another.'
@@ -738,6 +789,8 @@ end)
 
 AddEventHandler('onClientResourceStop', function(resource)
     if resource ~= GetCurrentResourceName() then return end
+    if bodyReady then shape(PlayerPedId(),{}) end
+    clearCopies()
     if inEntry then release() end
     if opened then focus(false) end
 end)
@@ -761,6 +814,8 @@ end)
 RegisterNetEvent('jdm_creator:backToSlots',function(ticket)
     if inEntry or not activeTicket or activeTicket~=ticket then return end
     inEntry=true
+    clearCopies()
+    if bodyReady then shape(PlayerPedId(),{}) end
     activeTicket,currentLook,useOriginal,heldPed,placement,light=nil,nil,nil,nil,nil,nil
     orbit,framing,zoom,brightness=0,'body',1,2.4
     TriggerEvent('jdm_creator:leavingCharacter')
@@ -785,7 +840,9 @@ local function restore()
                 if not preset then return false, 'Unknown character model.' end
                 local ped, err = applyPed(preset)
                 if not ped then return false, err end
-                return dress(ped,preset,useOriginal and {} or currentLook.wear)
+                local dressed,why=dress(ped,preset,useOriginal and {} or currentLook.wear)
+                if dressed and bodyReady then shape(ped,not useOriginal and currentLook.body or {}) end
+                return dressed,why
             end)
             if not ok or not result then
                 print('[jdm_creator] Appearance reload failed: '..tostring(reason or result))
@@ -799,7 +856,7 @@ AddEventHandler('vimp-death:respawned',restore)
 RegisterNetEvent('jdm_creator:restoreLook',function(id,wear)
     if inEntry then return end
     useOriginal = false
-    currentLook = {jdm_ped=id,wear=wear}
+    currentLook = {jdm_ped=id,wear=wear,body=currentLook and currentLook.body}
     restore()
 end)
 

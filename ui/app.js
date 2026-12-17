@@ -13,8 +13,74 @@ let previewed;
 let targetPreset;
 let catalogue, rules;
 let wear = {}, category, group, frame;
+// VI-MP #184 control order, Lua indices 1..36 plus size at 37.
+const regions = {
+    Build:[37,12,13,16,17,29,30,35,36],
+    Chest:[1,2,3,4,5,6,7,8],
+    Torso:[9,10,11,14,15,33,34],
+    Arms:[25,26,27,28,31,32],
+    Legs:[18,19,20,21,22,23,24]
+};
+const measures = [
+    'Chest fat','Chest muscle','Breast size','Breast height','Breast spacing','Breast roundness','Cleavage','Chest height',
+    'Belly fat','Belly muscle','Belly roundness','Waist fullness','Waist muscle','Hip fat','Hip muscle','Hip width','Hip height',
+    'Glute fat','Glute muscle','Glute size','Thigh fat','Thigh muscle','Calf fat','Calf muscle',
+    'Shoulder fat','Shoulder muscle','Upper arm fat','Upper arm muscle','Biceps','Triceps','Forearm fat','Forearm muscle',
+    'Back fat','Back muscle','Neck fat','Neck muscle','Overall size'
+];
+const bodyOf = row => Array.isArray(row?.body) ? row.body.slice() : [...Array(36).fill(0),100];
+let bodyReady=false, body=bodyOf(), sendingBody, queuedBody;
+function updateBody(){
+    queuedBody=body.slice();
+    if(!sendingBody)sendingBody=(async()=>{
+        while(queuedBody){
+            const draft=queuedBody;queuedBody=null;
+            try {
+                const r=await scene('body',{body:draft});
+                if(!r.ok)throw Error('Body unavailable for this preview.');
+                $('previewStatus').textContent='';
+            }catch(e){$('previewStatus').textContent=e.message}
+        }
+    })().finally(()=>{sendingBody=null});
+}
+function rememberBody(before){
+    if(same(before,snapshot()))return;
+    past.push(before);if(past.length>25)past.shift();future=[];
+    $('undo').disabled=false;$('redo').disabled=true;
+    $('compare').disabled=!originalDraft||same(snapshot(),originalDraft);
+}
+function drawBody(){
+    const grid=$('presetGrid');
+    if(!Object.hasOwn(regions,group))group='Build';
+    $('groups').replaceChildren(...Object.keys(regions).map(name=>control(name,group===name,()=>{
+        group=name;grid.scrollTop=0;drawBody();setFrame(cameraFor(name));
+    })));
+    grid.replaceChildren(...regions[group].map(n=>{
+        const label=document.createElement('label'),slider=document.createElement('input');
+        const output=span('measurement','');
+        const show=()=>output.textContent=body[n-1]+(n===37?'%':'');
+        slider.type='range';slider.min=n===37?100:-100;slider.max=n===37?125:100;
+        slider.value=body[n-1];slider.disabled=!!comparison||!previewed||locked();
+        let before;
+        slider.oninput=()=>{
+            if(busy||locked()||comparison)return;
+            before??=snapshot();
+            body[n-1]=Number(slider.value);show();updateBody();
+        };
+        slider.onchange=()=>{if(before)rememberBody(before);before=null};
+        show();label.append(measures[n-1],output,slider);return label;
+    }));
+    $('count').textContent='36 controls + size';
+    $('random').textContent='Reset body';
+    $('random').disabled=!!comparison||!previewed||locked();
+    $('random').onclick=()=>{
+        if(busy||comparison||locked())return;
+        const before=snapshot();body=bodyOf();rememberBody(before);updateBody();renderStudio();
+    };
+}
 const sections = {
     Appearance: ['Women','Men'],
+    Body: [],
     'Hair & style': ['Hair','Hair colour','Facial hair','Beard colour','Brows','Chest hair'],
     Details: ['Makeup','Nails','Tattoos'],
     Clothing: ['Tops','Shirts','Sweatshirts','Hoodies','Jackets','Vests','Trousers','Shorts','Skirts','Leggings','Shoes','Socks'],
@@ -64,6 +130,7 @@ async function run(action) {
     $('app').setAttribute('aria-busy', 'true');
     status();
     try {
+        if(sendingBody)await sendingBody;
         await action();
     } catch (error) {
         status(error.message);
@@ -97,7 +164,7 @@ async function selectSlot(slot) {
     }
     $('slotCount').textContent=rows.size+' / 5 used · Citizen '+row.citizen_id;
     status('Loading character…');
-    const result=await scene('preview',{preset:row.preset,wear:row.wear,frame:'body',reposition:true});
+    const result=await scene('preview',{preset:row.preset,body:row.body,wear:row.wear,frame:'body',reposition:true});
     originalGroup=result.originalGroup || originalGroup;
     if(!result.ok) await scene('close');
     status(result.ok?'':result.error || 'Preview unavailable. You can still edit this character.');
@@ -168,6 +235,7 @@ function listChoices() {
 }
 
 const icons = {
+    Body:'M9 3h6l1 2 5 2-2 6-3-1 1 9H7l1-9-3 1-2-6 5-2Z',
     Appearance:'M5 21v-2a7 5 0 0 1 14 0v2M8 7a4 5 0 1 0 8 0a4 5 0 1 0-8 0',
     'Hair & style':'M4 19C1 11 4 3 12 3s11 8 8 16M5 12q6-1 9-7q0 5 5 7M7 13q0 6 5 8q5-2 5-8',
     Details:'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z',
@@ -193,13 +261,13 @@ function symbol(key){
 const colours={pink:'#f1a4bf',red:'#e57067',blue:'#73a8ee',navy:'#657daa',green:'#92cfa1',white:'#f5f1ea',grey:'#aaaab9',black:'#858592',brown:'#bf8866',gold:'#e5b560',orange:'#f99861',purple:'#b597d6',yellow:'#e5d377',blonde:'#f6dfae'};
 let savedLooks=[];
 let past=[], future=[], originalDraft, comparison;
-const snapshot=()=>({id:targetPreset,wear:{...wear}});
+const snapshot=()=>({id:targetPreset,wear:{...wear},body:body.slice()});
 const locked=()=>$('editor').classList.contains('readonly');
-const same=(a,b)=>a.id===b.id && JSON.stringify(a.wear)===JSON.stringify(b.wear);
+const same=(a,b)=>a.id===b.id && String(a.body)===String(b.body) && JSON.stringify(a.wear)===JSON.stringify(b.wear);
 $('saveLook').onclick=()=>{
     const name=$('lookName').value.trim();
     if(!name||locked()||busy||!previewed||comparison||savedLooks.length>=5)return;
-    savedLooks.push({name,...snapshot()});
+    savedLooks.push({name,id:targetPreset,wear:{...wear}});
     $('lookName').value=''; renderStudio();
 };
 function renderLooks(){
@@ -218,12 +286,33 @@ function renderStudio(){
     const groups=sections[category].filter(k=>choices.some(i=>i.group===k));
     if(!groups.includes(group)) group=groups[0];
     $('identityPanel').hidden=!models;
-    $('sections').replaceChildren(...Object.keys(sections).filter(key=>key==='Appearance'||(!wardrobeUnavailable &&
+    $('sections').replaceChildren(...Object.keys(sections).filter(key=>key==='Body'?bodyReady:key==='Appearance'||(!wardrobeUnavailable &&
         catalogue.some(i=>allowed(i)&&sections[key].includes(i.group)))).map(key=>{
         const b=control(key==='Hair & style'?'Hair':key==='Appearance'?'Character':key,category===key,()=>selectSection(key));
         b.prepend(symbol(key));return b;
     }));
     $('choices').textContent=category;
+    const sculpt=category==='Body';
+    $('filter').hidden=sculpt;
+    $('presetGrid').classList.toggle('sculpt',sculpt);
+    $('random').textContent='Shuffle';
+    if(sculpt)drawBody();
+    else renderCatalogue(choices,models,groups);
+    const current=model(targetPreset);
+    $('look').textContent=current.group+' / '+current.label;
+    $('equipped').replaceChildren(...values(wear).map(id=>{
+        const item=piece(id);return control(item.label+' ×',false,()=>tryItem(item));
+    }));
+    $('saveCharacter').disabled=!previewed||!!comparison;
+    $('saveCharacter').textContent=locked()?'Choose spawn →':'Finish →';
+    $('undo').disabled=!past.length||!!comparison;
+    $('redo').disabled=!future.length||!!comparison;
+    $('compare').disabled=!comparison&&(!originalDraft||same(snapshot(),originalDraft));
+    $('compare').textContent=comparison?'Return to edit':'Before';
+    $('reset').hidden=!catalogue.length;
+    $('reset').disabled=!!comparison;
+}
+function renderCatalogue(choices,models,groups){
     const oldLeft=$('groups').scrollLeft;
     $('groups').replaceChildren(...groups.map(k=>{
         const b=control(k,group===k,()=>{
@@ -258,24 +347,13 @@ function renderStudio(){
         const options=available.filter(i=>i.id!==targetPreset && wear[i.slot]!==i.id);
         if(!busy&&options.length)tryItem(options[Math.floor(Math.random()*options.length)]);
     };
-    const current=model(targetPreset);
-    $('look').textContent=current.group+' / '+current.label;
-    $('equipped').replaceChildren(...values(wear).map(id=>{
-        const item=piece(id);return control(item.label+' ×',false,()=>tryItem(item));
-    }));
-    $('saveCharacter').disabled=!previewed||!!comparison;
-    $('saveCharacter').textContent=locked()?'Choose spawn →':'Finish →';
-    $('undo').disabled=!past.length||!!comparison;
-    $('redo').disabled=!future.length||!!comparison;
-    $('compare').disabled=!comparison&&(!originalDraft||same(snapshot(),originalDraft));
-    $('compare').textContent=comparison?'Return to edit':'Before';
-    $('reset').hidden=!catalogue.length;
-    $('reset').disabled=!!comparison;
 }
-async function changeLook(id,next,track=true){
+async function changeLook(id,next,track=true,nextBody=body){
     if(locked())return false;
     const previous=snapshot(), valid=!!previewed;
+    body=nextBody.slice();
     const result=await previewPreset(id,{...next});
+    if(!previewed)body=previous.body;
     if(result?.stopRetry)return false;
     if(result?.unchanged && previous.id===id && valid){
         wear=previous.wear;
@@ -306,14 +384,14 @@ function stepHistory(from,to){
     if(!from.length||comparison||busy||locked())return;
     run(async()=>{
         const prev=snapshot(),target=from.at(-1);
-        if(await changeLook(target.id,target.wear,false)){to.push(prev);from.pop();renderStudio();}
+        if(await changeLook(target.id,target.wear,false,target.body)){to.push(prev);from.pop();renderStudio();}
     });
 }
 $('undo').onclick=()=>stepHistory(past,future);
 $('redo').onclick=()=>stepHistory(future,past);
 $('compare').onclick=()=>run(async()=>{
     const before=snapshot(),target=comparison||originalDraft;
-    if(await changeLook(target.id,target.wear,false)){comparison=comparison?null:before;renderStudio();}
+    if(await changeLook(target.id,target.wear,false,target.body)){comparison=comparison?null:before;renderStudio();}
 });
 $('filter').oninput=()=>{renderStudio();$('presetGrid').scrollTop=0};
 $('groups').onwheel=e=>{e.preventDefault();$('groups').scrollLeft+=e.deltaY};
@@ -341,6 +419,7 @@ function cameraFor(key) {
     if (['Hair & style','Details'].includes(category) || ['Glasses','Earrings','Hats','Masks','Helmets'].includes(key)) return 'face';
     if(['Shoes','Socks'].includes(key))return 'feet';
     if(['Trousers','Shorts','Skirts','Leggings'].includes(key))return 'legs';
+    if(category==='Body')return key==='Legs'?'legs':key==='Build'?'body':'upper';
     if(category==='Appearance')return 'body';
     return 'upper';
 }
@@ -375,14 +454,14 @@ async function previewPreset(id,next,reposition=false) {
     previewed = undefined;
     renderStudio();
     $('previewStatus').textContent = 'Applying look…';
-    const result = await scene('preview',{preset:id,wear,frame,reposition});
+    const result = await scene('preview',{preset:id,wear,body,frame,reposition});
     originalGroup = result.originalGroup || originalGroup;
     if (result.unavailable) {
         wardrobeUnavailable = result.error;
         category = 'Appearance';
         group = model(id).group;
         wear = {};
-        const fallback = await scene('preview',{preset:id,wear,frame});
+        const fallback = await scene('preview',{preset:id,wear,body,frame});
         previewed = fallback.ok ? id : undefined;
         $('previewStatus').textContent = fallback.ok ? wardrobeUnavailable : fallback.error;
         renderStudio();
@@ -398,6 +477,7 @@ async function openEditor(slot) {
     editing = slot;past=[];future=[];comparison=null;originalDraft=null;angle=0;$('filter').value='';
     previewed = undefined;
     const row = rows.get(slot);
+    body=bodyOf(row);
     savedLooks=values(row?.looks).slice(); $('looksPanel').open=false;$('lookName').value='';
     form.reset();$('light').value=2.4;$('zoom').value=1;
     const readOnly = Boolean(row?.preset && !rules.editing);
@@ -551,13 +631,13 @@ form.addEventListener('submit', event => {
         if (!previewed || previewed !== targetPreset) throw new Error('Load an appearance before saving.');
         const saved = rows.get(editing);
         const storedWear = catalogue.length && !preserveWear ? {...wear} : (saved?.preset === previewed ? saved.wear || {} : {});
-        if (saved?.preset && (!rules.editing || (saved.preset === previewed && JSON.stringify(values(saved.looks))===JSON.stringify(savedLooks) && saved.description === $('description').value.trim() && JSON.stringify(saved.wear) === JSON.stringify(storedWear)))) {
+        if (saved?.preset && (!rules.editing || (saved.preset === previewed && String(bodyOf(saved))===String(body) && JSON.stringify(values(saved.looks))===JSON.stringify(savedLooks) && saved.description === $('description').value.trim() && JSON.stringify(saved.wear) === JSON.stringify(storedWear)))) {
             await scene('close');
             selected = editing;
             openSpawn();
             return;
         }
-        const fields = {looks:savedLooks,preset: previewed,slot:editing,wear:storedWear,description:$('description').value.trim(),revision:saved?.revision || 0};
+        const fields = {body:bodyReady?body:undefined,looks:savedLooks,preset: previewed,slot:editing,wear:storedWear,description:$('description').value.trim(),revision:saved?.revision || 0};
         const existing = rows.has(editing);
         if (!existing) {
             fields.first_name = form.elements.first_name.value.trim();
@@ -590,6 +670,7 @@ function start() {
         }
         catalogue=values(ready.wardrobe);
         wardrobeUnavailable=catalogue.length?'':(ready.wardrobeError || 'This client lacks individual clothing support.')+' Presets remain available and saved outfits are kept.';
+        bodyReady=ready.bodyReady===true;
         originalGroup = ready.originalGroup;
         presets = ready.presets;
         spawns = ready.spawns;
