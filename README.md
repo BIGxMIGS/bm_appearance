@@ -48,7 +48,9 @@ The resource uses VI:MP's built-in SQLite database. No JDM Core, oxmysql or manu
 Choose a slot, enter a name, select a preset, preview clothing and pick a spawn point. Use **F7** or **/logout** to return to character selection when safe. Archiving a character keeps its slot reserved.
 
 - Five slots per licence, with permanent Citizen IDs starting at 100.
-- Saved appearances and named looks. The included catalogue contains 785 entries across 33 categories. Compatibility varies by model and client.
+- Saved appearances and named looks. The included catalogue contains 5,046 entries across 33 categories.
+- Female and Male tabs include 18 original presets and up to 2,147 extra human NPCs. The client checks new keys with IsModelAPed before listing them. Search by role, name, model code or hex key. Hover to see the code. Each page contains up to 60 choices.
+- Set Women and Men in the first table in catalogue.lua to preferred preset IDs, for example 'woman-sport' and 'man-yoga'. Leave them empty for the standard order. Keep these IDs stable for saved characters. Compatibility varies by model and client.
 - Edit `entry_config.lua` to set the return key, preview studio, presets and spawn locations. Reserve routing buckets starting at 1800000 plus player ID.
 
 ## Client compatibility
@@ -89,3 +91,31 @@ The export returns nil until entry. The local events `jdm_creator:characterSelec
 On the custom #233 client, load a character in the editor and choose Face Lab next to Part IDs. Unmapped means the ID is outside this creator's known body axes. It does not guarantee a facial feature. The client excludes head scale and age. Select All controls to compare a known body axis. Drag horizontally to test an offset from -0.50 to +0.50, rotate, reset and use Done to restore the previous preview. Switching controls discards the preceding offset.
 
 Save note stores one observation per model and ID in client resource KVP. Clear the text and save to remove it. Save the note before switching controls. Expand Model report, choose Select all and press Ctrl+C to copy this model's IDs and saved observations. No experimental values are written to characters or sent to peers. Disable faceLab in entry_config.lua outside the local test kit.
+
+## Clothing Lab and favourites
+
+In Clothing, Accessories, Hair or Details, pick a style and an approximate colour family, or type words in any order or an item hash. Search spans the current section. Pick a group to clear filters. Star a card to save a local favourite without wearing it.
+
+Open Clothing Lab, try a piece, check the equipped item selected in the dropdown and rotate the character. Use Fits, Missing body, Clips or Unsure after visually inspecting it. Clear removes the rating. Report shows your local observations for copying. Nothing is uploaded. Ratings use the configured loader build (1.0.2.1), sex, item ID and default variant. The latest observation replaces the previous one and records the last preset. Ratings are shared across same-sex models. Update wardrobeBuild in client.lua when targeting another game build.
+
+On female models the Clothing filters include 17 contributor reports and five untested Hawaiian shirt colours. These are review prompts. Individual selections and existing saved looks remain available. Shuffle skips the 17 reported pieces and any local missing-body or clipping ratings. No automatic layering is enabled. Without local VI:MP storage, favourites and ratings are unavailable.
+
+Wardrobe navigation and favourites were inspired by [Modmee's character editor](https://github.com/Modmee/modmee-character-editor). This resource uses its own UI and existing VI:MP clothing path.
+
+## Wearing
+
+Open Clothing or Accessories to see the right-hand Wearing panel. The list uses the current game outfit, including native garments supplied with the model. Use × beside a layer to take it off, Remove all to clear the listed removable layers, or Undo to reverse the last edit. Refresh rereads the outfit. The minus button collapses the panel. Reset outfit returns to the model defaults. One-piece changes take several seconds to verify.
+
+Finish saves empty clothing slots with the appearance. Saved looks carry the same selections. Equipping a new item in an empty slot clears its removal flag. Install the matching server and client resource files together. Only recognised wardrobe slots from wear_slots.lua are eligible. Anatomy, built-in body components, unidentified and duplicate slots are protected. A single mesh may include more than one visible garment. Slot checks cannot verify the rendered result on every ped.
+
+## Outfit layers
+
+Pick one Base garment (Tops or Shirts) and one Outer garment (Sweatshirts, Hoodies, Jackets or Vests). A new selection replaces the previous choice in its layer. If the game drops the other selected garment, the creator attempts to put it back once. In older saves with competing choices, Shirts take precedence over Tops and the outer priority is Jackets, Vests, Hoodies, then Sweatshirts. Hats and helmets also have separate keys, as do trousers, shorts, skirts and leggings. Previously saved outfits are translated while loading. T-shirts and tanks retain their verified swap behaviour. The game can still reject specific combinations. Use Part IDs after a rejection for the most recent error, requested item IDs and current outfit.
+
+## Textures
+
+Clothing and Accessories show one card for matching colourways of a named style. Grouping requires a matching group, slot, sex and exact base name. Optional styleType separates differing item subcategories and duplicate colour labels. Items without a named variant keep their own card.
+
+In Clothing or Accessories, choose a category from the icon sidebar. The Textures row stays visible above the grid. Select a style with a colour count to enable the arrows. A single colour shows 1 / 1 with both arrows disabled. Each step previews the actual colour item and can be undone. Search, favourites, saved looks and fit ratings still refer to individual item IDs. Switching to a colour outside the active filter clears that filter.
+
+If the game rejects two selected garments together, the creator tries to restore the previous look. After a successful restore you can choose to wear the requested garment without the conflicting layer. Undo restores both previous choices.

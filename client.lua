@@ -128,14 +128,11 @@ local slots, originalParts, lastAttempt = {}, nil, nil
 local anatomy = {[0x378AD10C]='Head',[0xEA24B45E]='Eyes',[0x3817131D]='Upper body',[0x44925BFD]='Lower body'}
 -- JOAAT category names for diagnostics only. Keep the write guard separate.
 local labels={
-    [hatSlot]='Hat',
-    [0x1B2AE76C]='Piercings',[0x1D4C528A]='Pants',[0x284F1925]='Necklaces',
     [0x2B7F9BC8]='Skin tone',[0x435C1AA9]='Beard colour',[0x44D2709F]='Beard',
-    [0x7C50AD43]='Brows',[0x7FE84E9E]='Watches',[0x83A664E7]='Lashes',
+    [0x7C50AD43]='Brows',[0x83A664E7]='Lashes',
     [0x83BC550A]='Hair colour',[hairSlot]='Hair',[0x96EDAE5C]='Teeth',
-    [0xB7174333]='T-shirts',[0xBB5A1E47]='Lash colour',[0xBC5D1108]='Brow colour',
-    [0xBCC9A791]='Headphones',[0xD49A5421]='Sunglasses',[0xD7C6BADD]='Shoes',
-    [0xE42FA6F7]='Bracelets',[0xF87BA513]='Eye caps',[0x3F50F104]='Tank tops'
+    [0xBB5A1E47]='Lash colour',[0xBC5D1108]='Brow colour',
+    [0xF87BA513]='Eye caps',[0xA228CC57]='Body hair'
 }
 local function slotOf(hash)
     if slots[hash] then return slots[hash] end
@@ -147,6 +144,10 @@ local function slotOf(hash)
         return slots[hash]
     end
     return 0
+end
+for code,label in pairs(JDMEntry.removable) do
+    local slot=tonumber(code,16)
+    labels[slot]=label
 end
 local function reportParts()
     local lines,occupied,count,unknown={},{},0,0
@@ -199,9 +200,12 @@ local function captureSlots()
     return result
 end
 
+local function pack(v)
+    return v==0x44E21C90 and 0 or v
+end
 local function matches(a,b)
     if b and b.empty then return a==nil end
-    return a and b and a.hash==b.hash and a.variant==b.variant
+    return a and b and a.hash==b.hash and pack(a.variant)==pack(b.variant)
 end
 
 local outstanding, changes, omitted, hairHat = nil, nil, {}, nil
@@ -223,7 +227,21 @@ local function differences(before,after,category,targets)
     return blocked,other
 end
 
-local function dress(ped,preset,wear)
+-- Only these native top slots have evidence of mutual displacement.
+local pairedTop={[0x3F50F104]=0xB7174333,[0xB7174333]=0x3F50F104}
+-- Wait for a previous request to finish, never retry an accepted write.
+local function writePiece(ped,model,hash,variant,remove)
+    local deadline=GetGameTimer()+8200
+    repeat
+        if PlayerPedId()~=ped or GetEntityModel(ped)~=model then return false,'model changed' end
+        local ok,why=applyItem(hash,variant,remove)
+        if ok or why~='busy' then return ok,why end
+        Wait(80)
+    until GetGameTimer()>=deadline
+    return false,'busy'
+end
+
+local function dressPieces(ped,preset,wear)
     wear=wear or {}
     local model=tonumber(preset.model)
     if owner~=ped or ownerModel~=model then
@@ -281,11 +299,36 @@ local function dress(ped,preset,wear)
         end
         return true
     end
+    local swap,baseline
+    local oldTop=originals.top
+    if direct and oldTop and pairedTop[oldTop.category] and not outstanding then
+        local from=oldTop.category
+        local to=pairedTop[from]
+        baseline=oldTop.base
+        local desired=type(wear.top)=='string' and byHash[tonumber(wear.top,16)]
+        local destination=desired and slotOf(tonumber(desired.id,16)) or (not wear.top and baseline and baseline.category)
+        if destination==to and baseline then
+            local function owns(parts)
+                for slot in pairs(anatomy) do
+                    if not matches(parts[slot],bodyBaseline[slot]) then return false end
+                end
+                return parts[to]==nil and matches(parts[from],{hash=oldTop.added,variant=0x44E21C90})
+            end
+            if not owns(worn) or (omitted[to] and (baseline.category~=to or not matches(omitted[to],baseline.part))) then
+                return false,'Top changed outside the preview. Switch presets before retrying.',true
+            end
+            swap={from=from,to=to,owns=owns}
+        end
+    end
     local resets={}
     for name,old in pairs(originals) do
         if not wear[name] then
             resets[name]=true
-            add(old.category,old.part,name,true)
+            if name=='top' and swap then
+                add(swap.to,baseline.part,name,true)
+            else
+                add(old.category,old.part,name,true)
+            end
         end
     end
     for name,id in pairs(wear) do
@@ -295,24 +338,34 @@ local function dress(ped,preset,wear)
             return false,'Choose a piece for this model.',true
         end
         local category=slotOf(hash)
-        if category==0 or anatomy[category] or worn[category]==false or omitted[category] or (not direct and not worn[category]) then
+        local switching=name=='top' and swap and category==swap.to
+        if category==0 or anatomy[category] or worn[category]==false or (omitted[category] and not switching) or (not direct and not worn[category]) then
             return false,item.label..' has an ambiguous or unverified slot. Try another piece or preset.',true
         end
-        if originals[name] and originals[name].category~=category then
+        if originals[name] and originals[name].category~=category and not switching then
             return false,'Reset the previous piece before switching clothing types.',true
         end
         if not add(category,{hash=hash,variant=0x44E21C90},name,false) then
-            return false,'Two selections use the same clothing slot.',true
+            return false,'These pieces use the same game slot. Remove one in Wearing first.',true
         end
     end
+    if swap and targets[swap.from] then return false,'Another piece occupies the previous top slot.',true end
     for _,edit in ipairs(plan) do
         if omitted[hairSlot] and edit.category==hatSlot then
             return false,'Hair is unverified under this hat. Switch presets before changing hats.',true
         end
-        if worn[edit.category]==false or (edit.reset and not worn[edit.category]) then return false,'Original slot unavailable. Switch presets.',true end
+        if worn[edit.category]==false or (edit.reset and not worn[edit.category] and not (swap and edit.name=='top')) then return false,'Original slot unavailable. Switch presets.',true end
     end
+    -- Replay saved layers from inside out, with removals in reverse order.
+    local order={top=1,Shirts=2,Sweatshirts=3,Hoodies=4,Vests=5,outer=6}
     table.sort(plan,function(a,b)
+        if swap and (a.name=='top' or b.name=='top') then return b.name=='top' and a.name~='top' end
         if a.reset~=b.reset then return a.reset end
+        local x,y=order[a.name] or 7,order[b.name] or 7
+        if x~=y then
+            if a.reset then return x>y end
+            return x<y
+        end
         return a.name<b.name
     end)
     local function failed(message)
@@ -320,10 +373,53 @@ local function dress(ped,preset,wear)
         return false,message..' Check the preview or reset the outfit.'
     end
     local notes={}
+    -- A zipped garment can knock out the selected inner piece (or vice versa).
+    -- Give the missing layer one reverse-order attempt, only on an unchanged body.
+    local repairUsed=false
+    local function recoverLayer(after,expected)
+        if not direct or repairUsed or not current() then return after end
+        local present,missing
+        for slot,target in pairs(targets) do
+            local item=target.hash and byHash[target.hash]
+            if item and item.layer then
+                if matches(after[slot],target) then present=slot
+                elseif after[slot]==nil then missing=slot end
+            end
+        end
+        if not present or not missing or not expected[missing] or
+            not matches(expected[missing],targets[missing]) then return after end
+        for slot,part in pairs(bodyBaseline) do
+            if not matches(after[slot],part) then return after end
+        end
+        local blocked=differences(expected,after,missing,targets)
+        if #blocked>0 then return after end
+        repairUsed=true
+        local piece=targets[missing]
+        if not writePiece(ped,model,piece.hash,piece.variant,false) then
+            lastAttempt=nil
+            return nil,'The game refused the missing layer. Try another combination.'
+        end
+        local deadline=GetGameTimer()+9500
+        repeat
+            Wait(120)
+            if not current() then return after end
+            after=captureSlots()
+            if matches(after[missing],piece) then break end
+        until GetGameTimer()>deadline
+        for slot,part in pairs(bodyBaseline) do
+            if not matches(after[slot],part) then return after end
+        end
+        if (matches(after[missing],piece) and after[present]==nil) or
+           (after[missing]==nil and matches(after[present],targets[present])) then
+            lastAttempt=nil
+            return nil,'These two garments cannot stay on together. Try another combination.'
+        end
+        return after
+    end
     -- Fast path: send every piece back to back (the writer says 'busy' until the last one is on),
     -- then read once. Whatever did not take is done one by one below.
     local rest,sent=plan,{}
-    if direct and #plan>1 then
+    if direct and #plan>1 and not swap then
         local before=captureSlots()
         for slot,part in pairs(omitted) do before[slot]=part end
         for _,edit in ipairs(plan) do
@@ -368,6 +464,12 @@ local function dress(ped,preset,wear)
                 blocked,other=differences(expected,after,nil,targets)
             until (done and #blocked==0) or GetGameTimer()>deadline
             if #blocked>0 then
+                local reason
+                after,reason=recoverLayer(after,expected)
+                if not after then return false,reason,false,true end
+                blocked,other=differences(expected,after,nil,targets)
+            end
+            if #blocked>0 then
                 for slot,target in pairs(sent) do
                     if not target.empty then expected[slot]=target end
                 end
@@ -391,7 +493,11 @@ local function dress(ped,preset,wear)
         if not current() then return false,'Character changed during the outfit update.' end
         local category,target=edit.category,edit.target
         local before=captureSlots()
-        for slot,part in pairs(omitted) do before[slot]=part end
+        local switching=swap and edit.name=='top'
+        if switching and not swap.owns(before) then return failed('Top changed before the swap.') end
+        for slot,part in pairs(omitted) do
+            if not switching or slot~=category then before[slot]=part end
+        end
         if (before[category] or worn[category]) and not matches(before[category],worn[category]) then return failed('The worn item changed.') end
         originalParts=originalParts or reportParts()
         if inEntry then SendNUIMessage({type='jdmWearProgress',index=i,total=#rest,slot=edit.name}) end
@@ -399,7 +505,7 @@ local function dress(ped,preset,wear)
         if target.empty and (not piece or piece.hash~=originals[edit.name].added) then
             return failed('The added piece changed. Removal cancelled.')
         end
-        local ok,why=applyItem(piece.hash,piece.variant,target.empty==true)
+        local ok,why=writePiece(ped,model,piece.hash,piece.variant,target.empty==true)
         if not ok then
             local msg=why=='disabled' and 'Enable outfit_edit=1 and outfit_piece=1 in vimp.ini and restart the game.'
                 or 'Cannot change '..edit.name..' ('..tostring(why)..').'
@@ -407,7 +513,14 @@ local function dress(ped,preset,wear)
             return failed(msg)
         end
         originals[edit.name]=originals[edit.name] or {category=category,part=before[category] or {empty=true}}
-        if not edit.reset then originals[edit.name].added=target.hash end
+        if not edit.reset and not switching then originals[edit.name].added=target.hash end
+        -- A swap only adds the requested piece. Never strip the other slot manually.
+        if swap then
+            if switching then before[swap.from]=nil end
+            -- An unrelated edit runs before the swap. Do not verify a future
+            -- target against a previously displaced tank or tee.
+            if not switching and omitted[swap.to] then before[swap.to]=nil end
+        end
         -- The client re-reads the outfit once a second: move on as soon as a read shows the piece and
         -- nothing else changed. Anything odd gets two more reads before it is judged.
         local deadline=GetGameTimer()+11000
@@ -416,7 +529,7 @@ local function dress(ped,preset,wear)
             Wait(100)
             if not current() then return false,'Character changed during the outfit update.' end
             after=captureSlots()
-            if matches(after[category],target) then
+            if matches(after[category],target) and (not switching or after[swap.from]==nil) then
                 seenAt=seenAt or GetGameTimer()
                 blocked,other=differences(before,after,category,targets)
                 local clean=#blocked==0
@@ -424,10 +537,19 @@ local function dress(ped,preset,wear)
                     if slot~=category and part and not omitted[slot] and not matches(after[slot],part) then clean=false end
                 end
                 if clean or (#blocked==0 and GetGameTimer()-seenAt>=2200) then break end
+                if #blocked>0 and not edit.reset and not repairUsed and GetGameTimer()-seenAt>=2200 then
+                    local expected={}
+                    for slot,part in pairs(before) do if slot~=category then expected[slot]=part end end
+                    local reason
+                    after,reason=recoverLayer(after,expected)
+                    if not after then return false,reason,false,true end
+                    if repairUsed then deadline=GetGameTimer()+2300 end
+                end
             else seenAt=nil
             end
         until GetGameTimer()>deadline
         if not matches(after[category],target) then return failed('Could not verify '..edit.name..'.') end
+        if switching and after[swap.from]~=nil then return failed('Both top slots are still occupied. Switch presets.') end
         -- Only the requested slot, other selected pieces and anatomy must be present.
         if #blocked>0 then
             outstanding=outstanding or {before=before,category=category,targets=targets}
@@ -449,8 +571,23 @@ local function dress(ped,preset,wear)
         for slot,target in pairs(targets) do
             if not matches(final[slot],target) then return failed('The outfit did not stay on.') end
         end
+        if swap and final[swap.from]~=nil then return failed('Previous top returned. Switch presets.') end
         for slot,part in pairs(bodyBaseline) do
             if not matches(final[slot],part) then return failed('The body changed.') end
+        end
+        if swap and wear.top then
+            originals.top={category=swap.to,added=targets[swap.to].hash,base=baseline,
+                part=baseline.category==swap.to and baseline.part or {empty=true}}
+        elseif not oldTop and direct and wear.top and originals.top then
+            local top=originals.top
+            local other=pairedTop[top.category]
+            if other and matches(final[top.category],targets[top.category]) and final[other]==nil then
+                if worn[other] and not worn[top.category] and matches(omitted[other],worn[other]) then
+                    top.base={category=other,part=worn[other]}
+                elseif worn[top.category] and worn[other]==nil and not omitted[other] then
+                    top.base={category=top.category,part=worn[top.category]}
+                end
+            end
         end
     end
     if outstanding then
@@ -466,6 +603,243 @@ local function dress(ped,preset,wear)
     if #plan>0 then changes=#notes>0 and table.concat(notes,'\n') or nil end
     if changes then return true,'Applied. Check preview. Unreported unrelated items are listed in Part IDs.' end
     return true
+end
+
+-- Keep the model's original hash and variant in this client session only.
+-- A saved outfit specifies which wardrobe slots to leave empty on its ped.
+local hiddenLayers={}
+local function layerKey(slot) return ('off:%08X'):format(slot) end
+
+local function wearingNow()
+    if type(GetPlayerOutfit)~='function' then return {} end
+    local list,counts={},{}
+    for _,part in ipairs(GetPlayerOutfit() or {}) do
+        local slot=slotOf(part.hash)
+        local code=('%08X'):format(slot)
+        local kind=JDMEntry.removable[code]
+        local known=byHash[part.hash]
+        local id=('%08X'):format(part.hash)
+        counts[slot]=(counts[slot] or 0)+1
+        if kind or (not anatomy[slot] and not labels[slot]) then
+            list[#list+1]={slot=code,id=id,kind=kind,label=known and known.label,
+                removable=direct and kind~=nil and not omitted[slot] and not outstanding}
+        end
+    end
+    for _,row in ipairs(list) do
+        if counts[tonumber(row.slot,16)]~=1 then row.removable=false end
+    end
+    return list
+end
+
+local function changeLayer(ped,model,slot,part,remove)
+    local function current() return PlayerPedId()==ped and GetEntityModel(ped)==model end
+    local before=captureSlots()
+    if not current() or not direct or not JDMEntry.removable[('%08X'):format(slot)]
+        or anatomy[slot] or omitted[slot] or outstanding or slotOf(part.hash)~=slot then
+        return false,'This layer cannot be changed safely.'
+    end
+    if remove and not matches(before[slot],part) or not remove and before[slot]~=nil then
+        return false,'The layer changed. Refresh Wearing and retry.'
+    end
+    for category,name in pairs(anatomy) do
+        if not before[category] or (bodyBaseline[category] and not matches(before[category],bodyBaseline[category])) then
+            return false,'Cannot verify '..name..'. Wait for the model to load.'
+        end
+    end
+    originalParts=originalParts or reportParts()
+    local ok,reason=writePiece(ped,model,part.hash,part.variant,remove)
+    if not ok then return false,'Cannot change this layer ('..tostring(reason)..').' end
+    local untilTime=GetGameTimer()+(remove and 4200 or 10500)
+    local stable
+    repeat
+        Wait(120)
+        if not current() then return false,'Model changed during outfit edit.' end
+        local after=captureSlots()
+        local reached=remove and after[slot]==nil or not remove and matches(after[slot],part)
+        if reached then
+            if remove then hiddenLayers[slot]=part else hiddenLayers[slot]=nil end
+            local blocked,other=differences(before,after,slot,{})
+            if #blocked==0 and #other==0 then
+                stable=stable or GetGameTimer()
+                if GetGameTimer()-stable>=1100 then return true end
+            else stable=nil end
+        else stable=nil end
+    until GetGameTimer()>untilTime
+    -- Do not commit a removal that changed another slot. Attempt a guarded restore.
+    if remove and current() and captureSlots()[slot]==nil then
+        if writePiece(ped,model,part.hash,part.variant,false) then
+            local deadline=GetGameTimer()+9500
+            repeat
+                Wait(120)
+                if not current() then break end
+                local now=captureSlots()
+                if matches(now[slot],part) then
+                    hiddenLayers[slot]=nil
+                    local blocked,other=differences(before,now,nil,{})
+                    if #blocked==0 and #other==0 then return false,'This also affected another layer. Original restored.' end
+                end
+            until GetGameTimer()>deadline
+        end
+    end
+    lastAttempt=reportParts()
+    return false,'Could not verify the outfit. Reset or switch presets before saving.'
+end
+
+-- Only retire a garment from the same layer. Keep the other layer selected.
+local nativeLayer={
+    [0xB7174333]='Base',[0x3F50F104]='Base',[0x1B3E549C]='Base',
+    [0xB82D0DBA]='Outer',[0x70D4BE6A]='Outer',[0x690FFEE0]='Outer',
+    [0xE06D30CE]='Outer',[0x485EE834]='Outer',[0xAC641C9A]='Outer'
+}
+local function prepareLayers(ped,model,pieces,off)
+    local desired={}
+    for name,id in pairs(pieces) do
+        local hash=type(id)=='string' and tonumber(id,16)
+        local item=hash and byHash[hash]
+        if item and item.layer then
+            local slot=slotOf(hash)
+            if slot==0 or anatomy[slot] or item.slot~=name or desired[item.layer] then
+                return false,'Choose one valid garment per layer.'
+            end
+            desired[item.layer]=slot
+        end
+    end
+    if not next(desired) or not direct then return true,nil,false end
+    if changedAt then Wait(math.max(0,changedAt+1800-GetGameTimer())) changedAt=nil end
+    local samePed=owner==ped and ownerModel==model
+    local snapshot=captureSlots()
+    local touched=false
+    for slot,layer in pairs(nativeLayer) do
+        local destination=desired[layer]
+        -- Only use the displacement path if a verified baseline exists.
+        local paired=destination and pairedTop[slot]==destination
+        local previousTop=originals.top
+        local tracked=paired and previousTop and previousTop.category==slot and previousTop.base
+        if paired and hiddenLayers[slot] then off[slot]=true end
+        if (destination and destination~=slot and (not paired or
+            (previousTop and previousTop.category==slot and not tracked)))
+            or (not destination and off[slot]) then
+            off[slot]=true
+            local part=snapshot[slot]
+            if part==false then return false,'Duplicate garments in the '..layer..' layer.' end
+            local previous,record
+            if samePed then
+                for key,old in pairs(originals) do
+                    if old.category==slot then previous,record=key,old break end
+                end
+            end
+            if part then
+                if record and part.hash~=record.added then return false,'The worn layer changed. Refresh Wearing.' end
+                local ok,reason=changeLayer(ped,model,slot,part,true)
+                if not ok then return false,reason end
+                touched=true
+            end
+            if record then
+                -- Preserve only the preset piece for Reset, never the outgoing selection.
+                hiddenLayers[slot]=nil
+                if record.base then
+                    hiddenLayers[record.base.category]=record.base.part
+                    if matches(omitted[record.base.category],record.base.part) then omitted[record.base.category]=nil end
+                elseif not record.part.empty then hiddenLayers[slot]=record.part end
+                originals[previous]=nil
+            end
+        end
+    end
+    return true,nil,touched
+end
+
+local function dress(ped,preset,wear)
+    local model=tonumber(preset.model)
+    if owner~=ped or ownerModel~=model then
+        hiddenLayers={}
+        dressPieces(ped,preset,{})
+    end
+    local pieces,off={},{}
+    for key,id in pairs(wear or {}) do
+        local slot=JDMEntry.removalSlot(key)
+        if slot and id=='off' then off[slot]=true else pieces[key]=id end
+    end
+    local ready,problem,touched=prepareLayers(ped,model,pieces,off)
+    if not ready then return false,problem end
+    -- Selecting a replacement turns its native slot back on.
+    local replacements={}
+    for name,id in pairs(pieces) do
+        local hash=type(id)=='string' and tonumber(id,16)
+        if hash and byHash[hash] then
+            local slot=slotOf(hash)
+            if off[slot] then off[slot]=nil wear[layerKey(slot)]=nil end
+            -- Keep the exact preset variant for Reset, without flashing it on screen.
+            if hiddenLayers[slot] and direct and (not originals[name] or (name=='top' and pairedTop[slot]==originals[name].category)) and not omitted[slot]
+                and not outstanding and captureSlots()[slot]==nil then
+                replacements[slot]={name=name,part=hiddenLayers[slot]}
+            end
+        end
+    end
+    local function progress(slot,index,total,verb)
+        if inEntry and type(SendNUIMessage)=='function' then
+            SendNUIMessage({type='jdmWearProgress',index=index,total=total,verb=verb,
+                slot=JDMEntry.removable[('%08X'):format(slot)]})
+        end
+    end
+    local restoring,restored=0,0
+    for slot in pairs(hiddenLayers) do if not off[slot] and not replacements[slot] then restoring=restoring+1 end end
+    for slot,part in pairs(hiddenLayers) do
+        if not off[slot] and not replacements[slot] then
+            restored=restored+1
+            progress(slot,restored,restoring,'Restoring')
+            local now=captureSlots()[slot]
+            if matches(now,part) then hiddenLayers[slot]=nil
+            else
+                local ok,why=changeLayer(ped,model,slot,part,false)
+                if not ok then return false,why end
+                touched=true
+            end
+        end
+    end
+    local ok,why,unchanged,conflict=dressPieces(ped,preset,pieces)
+    for slot,replacement in pairs(replacements) do
+        local record=originals[replacement.name]
+        if record and record.category==slot and record.part.empty then
+            record.part=replacement.part
+            if replacement.name=='top' and pairedTop[slot] then
+                record.base={category=slot,part=replacement.part}
+            end
+            hiddenLayers[slot]=nil
+        end
+    end
+    if not ok then
+        if conflict then
+            local layers={Base={},Outer={}}
+            for slot,layer in pairs(nativeLayer) do layers[layer][layerKey(slot)]='off' end
+            return false,why,false,layers
+        end
+        return false,why,unchanged and not touched
+    end
+    if next(off) then
+        if not direct then return false,'Removing default layers requires individual clothing support.' end
+        if changedAt then Wait(math.max(0,changedAt+1800-GetGameTimer())) changedAt=nil end
+        local present=captureSlots()
+        for slot in pairs(anatomy) do
+            if not present[slot] then return false,'Wait for the full outfit to load.' end
+        end
+        local removing,removed=0,0
+        for slot in pairs(off) do if present[slot] then removing=removing+1 end end
+        for slot in pairs(off) do
+            local part=present[slot]
+            if part==false then return false,'Duplicate layers cannot be removed safely.' end
+            if part then
+                removed=removed+1
+                progress(slot,removed,removing,'Removing')
+                local changed,reason=changeLayer(ped,model,slot,part,true)
+                if not changed then return false,reason end
+            end
+        end
+        local final=captureSlots()
+        for slot in pairs(off) do
+            if final[slot]~=nil then return false,'An outfit layer returned. Retry or reset.' end
+        end
+    end
+    return true,why
 end
 
 local function applyPed(preset)
@@ -675,15 +1049,75 @@ CreateThread(function()
     end
 end)
 
+-- Local annotations only. No outfit writes, permission changes or server events.
+local wardrobeBuild = '1.0.2.1' -- Custom loader target. Change when testing another build.
+local noteKey = 'wardrobe:review:v1:'..wardrobeBuild
+local starKey = 'wardrobe:stars:v1'
+local ratings = {fits=true, missing=true, clips=true, unsure=true}
+local function readNotes(key)
+    local ok, value = pcall(function() return json.decode(GetResourceKvpString(key) or '{}') end)
+    if ok and type(value)=='table' then return value end
+    return {}
+end
+RegisterNUICallback('wardrobeNotes', function(data, reply)
+    if not inEntry or type(data)~='table' then return reply({ok=false}) end
+    if data.op=='read' then
+        return reply({ok=true,build=wardrobeBuild,stars=readNotes(starKey),reviews=readNotes(noteKey)})
+    end
+    local id=data.id
+    local item=type(id)=='string' and #id==8 and byHash[tonumber(id,16)]
+    if not item or item.id~=id then return reply({ok=false}) end
+    local key,field,value
+    if data.op=='star' and type(data.value)=='boolean' then
+        key,field,value=starKey,id,data.value or nil
+    elseif data.op=='rate' and (ratings[data.value] or data.value=='clear') then
+        local preset=JDMEntry.find(JDMEntry.presets,data.preset)
+        if not preset then return reply({ok=false}) end
+        local sex=preset.group=='Men' and 1 or 2
+        if item.sex~=0 and item.sex~=sex then return reply({ok=false}) end
+        -- All editor pieces currently use the default variant (0x44E21C90).
+        key,field=noteKey,sex..':'..id..':0'
+        if data.value~='clear' then value={rating=data.value,preset=preset.id} end
+    else
+        return reply({ok=false})
+    end
+    local notes=readNotes(key)
+    notes[field]=value
+    local encoded=json.encode(notes)
+    SetResourceKvp(key,encoded)
+    reply({ok=GetResourceKvpString(key)==encoded})
+end)
+
+-- Query metadata only. Never stream the whole list into the world.
+local scanning, scanned = false, false
+local function catalogueReady()
+    if scanned then return true end
+    if not scanning then
+        scanning = true
+        CreateThread(function()
+            for index, preset in ipairs(JDMEntry.presets) do
+                if preset.code then
+                    local ok, valid = pcall(IsModelAPed, preset.model)
+                    if not ok or not valid then preset.unavailable = true end
+                end
+                if index % 80 == 0 then Wait(0) end
+            end
+            scanned = true
+        end)
+    end
+    return false
+end
+
 RegisterNUICallback('characterInterface', function(data, reply)
     if type(data) ~= 'table' or data.version ~= 2 then return reply({ok = false}) end
     if not inEntry then return reply({ok = true, entered = true}) end
     if not opened and not selectorReady() then return reply({ok=true, waiting=true}) end
+    if not catalogueReady() then return reply({ok=true, waiting=true}) end
     focus(true)
     local ped = PlayerPedId()
     if ped ~= 0 and DoesEntityExist(ped) then rememberPlayer(ped) end
     bodyReady=probeBody()
-    reply({ok = true, bodyReady=bodyReady, bodyMode=bodyMode, faceLab=JDMEntry.faceLab and bodyReady and bodyMode=='offsets', wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
+    reply({ok = true, notesEnabled=type(GetResourceKvpString)=='function' and type(SetResourceKvp)=='function', bodyReady=bodyReady, bodyMode=bodyMode, faceLab=JDMEntry.faceLab and bodyReady and bodyMode=='offsets', wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
 end)
 
 -- Private lab. Only IDs enumerated on the current local ped are accepted.
@@ -756,6 +1190,11 @@ RegisterNUICallback('characterScene', function(data, reply)
     if action=='body' then
         return reply({ok=bodyReady and shape(PlayerPedId(),data.body)})
     end
+    if action=='wearing' then
+        local preset=JDMEntry.find(JDMEntry.presets,data.preset)
+        if not preset or GetEntityModel(PlayerPedId())~=tonumber(preset.model) then return reply({ok=false}) end
+        return reply({ok=true,layers=wearingNow()})
+    end
     if action=='parts' then
         if type(GetPlayerOutfit)~='function' then return reply({ok=false}) end
         local current=reportParts()
@@ -790,12 +1229,12 @@ RegisterNUICallback('characterScene', function(data, reply)
     placement = nil
     CreateThread(function()
         local warning,bodyControls
-        local ran, success, problem, unchanged = pcall(function()
+        local ran, success, problem, unchanged, conflict = pcall(function()
             local sameModel=GetEntityModel(PlayerPedId())==tonumber(preset.model)
             local ped, err = applyPed(preset)
             if not ped then return false, err end
-            local dressed,why,blocked=dress(ped,preset,(nativeBody or data.defaultOnly) and {} or data.wear)
-            if not dressed then return false,why,blocked and sameModel end
+            local dressed,why,blocked,layers=dress(ped,preset,(nativeBody or data.defaultOnly) and {} or data.wear)
+            if not dressed then return false,why,blocked and sameModel,layers end
             warning=why
             if bodyReady then
                 local accepted
@@ -825,7 +1264,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             print(('[jdm_creator] Character scene failed: %s'):format(success))
             reply({ok = false, error = 'VI:MP could not prepare the character scene.'})
         else
-            reply({ok = success == true, stopRetry=not success and lastAttempt~=nil and not unchanged, warning=warning, bodyControls=bodyControls, unchanged=unchanged, originalGroup = original and original.group, error = not success and problem or nil})
+            reply({ok = success == true, stopRetry=not success and lastAttempt~=nil and not unchanged, warning=warning, layerConflict=conflict, appliedWear=success and action=='preview' and data.wear or nil, bodyControls=bodyControls, unchanged=unchanged, originalGroup = original and original.group, error = not success and problem or nil})
         end
     end)
 end)
