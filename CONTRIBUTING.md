@@ -1,6 +1,6 @@
-# Contributing to JDM Creator
+# Contributing to BM Appearance
 
-Anyone can submit a pull request. Fork the repository, create a branch from main and keep each change focused. Open a pull request against BIGxMIGS/jdm_creator main for maintainer review.
+Anyone can submit a pull request. Fork the repository, create a branch from main and keep each change focused. Open a pull request against the [official repository](https://github.com/BIGxMIGS/bm_appearance) on main for maintainer review.
 
 Include your client and server versions, what you changed and what you tested. For interface changes, include a screenshot with personal details hidden. For storage changes, test with a disposable database and verify that one player cannot access another player's slots.
 
