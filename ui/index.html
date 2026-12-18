@@ -3,16 +3,24 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>JDM VI:MP Characters</title>
+    <title>BM Appearance Characters</title>
     <link rel="stylesheet" href="style.css">
     <script src="portraits.js" defer></script>
     <script src="wardrobe-art.js" defer></script>
+    <script src="../lang/languages.js" defer></script>
     <script src="app.js" defer></script>
 </head>
 <body>
     <main id="app" hidden>
+        <div id="byline" translate="no">Made by <strong>Big Migs</strong></div>
         <header class="masthead">
-            <div><span class="brand">JDM <span>VI:MP</span></span><small class="creator-credit">JDM Creator by BIGxMIGS &middot; https://github.com/BIGxMIGS/jdm_creator</small></div>
+            <div><span class="brand" translate="no" data-server></span><small class="creator-credit">BM Appearance by BIGxMIGS &middot; https://github.com/BIGxMIGS/bm_appearance</small></div>
+            <div id="languagePicker" role="group" aria-label="Language">
+                <button type="button" data-step="0" aria-label="Auto" title="Automatic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg></button>
+                <button type="button" data-step="-1" aria-label="Previous language">&#8249;</button>
+                <output aria-live="polite">Automatic</output>
+                <button type="button" data-step="1" aria-label="Next language">&#8250;</button>
+            </div>
             <div id="location">Character selection</div>
         </header>
 
@@ -58,7 +66,7 @@
             <nav id="categoryRail" aria-label="Creator categories" hidden></nav>
             <aside class="drawer">
                 <form id="characterForm">
-                    <header><div class="monogram">JD</div><div><div class="brandline">JDM VI:MP &nbsp; / &nbsp; <span id="editorSlot"></span></div><h1 id="editorTitle"></h1><p id="look"></p></div></header>
+                    <header><div class="monogram">BM</div><div><div class="brandline"><span translate="no" data-server></span> &nbsp; / &nbsp; <span id="editorSlot"></span></div><h1 id="editorTitle"></h1><p id="look"></p><small id="outfitSave" role="status"></small></div></header>
                     <div id="identityPanel">
                         <fieldset id="identity"><label>First name<input name="first_name" maxlength="24" minlength="2" autocomplete="off" required></label>
                         <label>Last name<input name="last_name" maxlength="24" minlength="2" autocomplete="off" required></label></fieldset>
@@ -66,6 +74,9 @@
                     </div>
                 </form>
                 <div class="bar"><h2 id="choices"></h2><button id="random">Shuffle</button></div>
+                <small id="uniformNote" hidden>Applies the shirt, trousers and boots. You can add the badge separately.</small>
+                <button type="button" id="uniformBadge" hidden>Add badge</button>
+                <small id="tintNote" hidden>VI:MP can equip a colour without changing how the hair looks.</small>
                 <p id="previewStatus" aria-live="polite"></p>
                 <button id="wearSolo" type="button" hidden></button>
                 <div id="groups"></div>
@@ -98,13 +109,17 @@
                     <output id="textureIndex" aria-live="polite"></output>
                     <button id="textureNext" type="button" aria-label="Next texture">›</button>
                 </div>
+                <section id="quickSelect" aria-labelledby="quickTitle" hidden>
+                    <h3 id="quickTitle">Quick select</h3>
+                    <div id="quickPresets"></div>
+                </section>
                 <div id="presetGrid"></div>
                 <div id="pages" hidden>
                     <button type="button" id="pageBack">Previous</button>
                     <span id="pagePosition"></span>
                     <button type="button" id="pageNext">Next</button>
                 </div>
-                <div id="equipped"></div>
+                <button type="button" id="applyBody" hidden>Apply body changes</button>
                 <div class="info"><span id="count"></span><button id="reset" hidden>Reset outfit</button><button id="labOpen" hidden>Face Lab</button><button id="partIds">Part IDs</button></div>
             </aside>
             <div id="viewport">
@@ -155,6 +170,18 @@
 <dialog id="partsDialog" class="glass" style="max-width:90vw;width:760px">
             <h2>Body and clothing IDs</h2>
             <p>VI:MP reports worn items only. Unknown slots show as zero. Select the report and press Ctrl+C.</p>
+            <div id="lookReader" hidden>
+                <div class="bar" style="flex-wrap:wrap">
+                    <button id="lookCurrent">Current</button>
+                    <span>Variation</span>
+                    <button id="lookPrev" aria-label="Previous variation">&#8249;</button>
+                    <strong id="lookIndex" aria-live="polite"></strong>
+                    <button id="lookNext" aria-label="Next variation">&#8250;</button>
+                    <button id="lookRetry">Refresh</button>
+                    <button id="lookScan">Scan all</button>
+                </div>
+                <small>Inspect stock parts on a separate copy. Your preview stays unchanged.</small>
+            </div>
             <textarea readonly id="partReport" aria-label="Outfit report" style="width:100%;height:48vh;font:14px monospace;background:#101115;color:white;padding:12px"></textarea>
             <div class="actions"><button id="selectReport">Select report</button><button id="closeParts">Close</button></div>
         </dialog>

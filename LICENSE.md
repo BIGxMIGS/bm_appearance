@@ -1,16 +1,16 @@
-# JDM Creator Community Licence 1.0
+# BM Appearance Community Licence 1.0
 
 Copyright (c) 2026 BIGxMIGS and respective contributors. All rights reserved except as granted below.
 
-Official repository: https://github.com/BIGxMIGS/jdm_creator
+Official repository: https://github.com/BIGxMIGS/bm_appearance
 
 ## Permitted use
 
-You may download, run, privately modify and back up JDM Creator for your own servers, including commercial and monetised servers. You may accept donations, sell subscriptions and charge for server access. You may deliver the necessary client files to players automatically through VI:MP as part of normal gameplay. Players may use and cache those files to play on the server.
+You may download, run, privately modify and back up BM Appearance for your own servers, including commercial and monetised servers. You may accept donations, sell subscriptions and charge for server access. You may deliver the necessary client files to players automatically through VI:MP as part of normal gameplay. Players may use and cache those files to play on the server.
 
 ## Credit
 
-Keep this licence, the author credit and third-party notices intact. Display "JDM Creator by BIGxMIGS" and https://github.com/BIGxMIGS/jdm_creator in the character interface or your publicly accessible server credits. Include the same credit and link when publicly showcasing the resource. The included selector displays the credit by default.
+Keep this licence, the author credit and third-party notices intact. Display "BM Appearance by BIGxMIGS" and https://github.com/BIGxMIGS/bm_appearance in the character interface or your publicly accessible server credits. Include the same credit and link when publicly showcasing the resource. The included selector displays the credit by default.
 
 ## Sharing and contributions
 
@@ -20,6 +20,6 @@ Except as permitted above, do not redistribute the original or a modified versio
 
 ## Ownership and third-party material
 
-BIGxMIGS retains ownership of the original JDM code. Contributors retain rights in their contributions and grant permission for those contributions to be included, maintained and distributed in the official project under this licence. Third-party material remains subject to its own terms, including the notices in NOTICE-wardrobe.md. No rights to game assets or trademarks are granted.
+BIGxMIGS retains ownership of the original BM code. Contributors retain rights in their contributions and grant permission for those contributions to be included, maintained and distributed in the official project under this licence. Third-party material remains subject to its own terms, including the notices in NOTICE-wardrobe.md. No rights to game assets or trademarks are granted.
 
 The software is provided as is, without warranty. To the extent permitted by law, the authors are not liable for damages arising from use of the software.

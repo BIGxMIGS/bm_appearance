@@ -1,6 +1,6 @@
 # Wardrobe catalog: credits and licences
 
-JDM includes 5,046 wardrobe entries. Additional IDs, item names and swatches were matched against [rage.tools](https://github.com/ragetools/vi-data) and Kerosene's wardrobe categories.
+BM includes 5,256 catalogue entries including retired uniform references. Additional IDs, item names and swatches were matched against [rage.tools](https://github.com/ragetools/vi-data) and Kerosene's wardrobe categories.
 NPC identifiers use Kerosene's ped list and the human body records in [GTA VI data dumps](https://github.com/DurtyFree/gta-vi-data-dumps), cross-checked with rage.tools and [gta6-native-db](https://github.com/OnlyMoisties/gta6-native-db). The following upstream notice describes the larger source catalogue.
 
 The editor's wardrobe pages (hair, beards, makeup, nails, tattoos, clothes, jewellery and accessories) use a
@@ -68,13 +68,11 @@ SOFTWARE.
 ```
 
 
-## Optional local images
-
-The public ZIP includes the two index files. Third-party image sheets and the map image are excluded.
+## Local images
 
 The [rage.tools GTA VI ped catalogue](https://rage.tools/#/gta6/peds) supplies the portrait sheets and [Leonida map](https://rage.tools/#/gta6/map). Kit metadata and map bounds come from [vi-data](https://github.com/ragetools/vi-data). The portrait index uses exact kit names. Map bounds are west -11264, east 4096, south -9216 and north 10752.
 
-Clothing, hair and tattoo thumbnails are from [Viced](https://viced.gg/style), used on the development server with permission. This project's code licence does not grant rights to redistribute these images. Wardrobe keys map to matching names and colour variants, including Jason and Lucia variants when supplied. Unmatched items use a category icon.
+Clothing, hair and tattoo thumbnails are from [Viced](https://viced.gg/style), used for this server with the operator's confirmed permission. This project's code licence does not grant rights to redistribute these images. Wardrobe keys map to matching names and colour variants, including Jason and Lucia variants when supplied. Unmatched items use a category icon.
 
 MIT License
 

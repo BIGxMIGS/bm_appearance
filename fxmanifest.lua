@@ -1,13 +1,13 @@
 fx_version 'cerulean'
 game 'gta5'
 author 'BIGxMIGS'
-description 'Standalone character selection, wardrobe and spawn'
-version '0.1.8'
-shared_scripts {'entry_config.lua','catalogue.lua','wear_slots.lua'}
-server_script 'server.lua'
-client_script 'client.lua'
+description 'BM Appearance | Standalone character selection, wardrobe and spawn'
+version '0.1.9'
+shared_scripts {'config.lua','shared/catalogue.lua','shared/wear_slots.lua'}
+server_script 'server/main.lua'
+client_scripts {'client/inventory.lua','client/main.lua'}
 ui_page 'ui/index.html'
-files {'npc_models.json','ui/index.html','ui/style.css','ui/app.js','ui/wardrobe.json',
+files {'shared/npc_models.json','ui/index.html','ui/style.css','lang/languages.js','ui/app.js','shared/wardrobe.json',
     'ui/portraits.js',
     'ui/wardrobe-art.js'
 }
