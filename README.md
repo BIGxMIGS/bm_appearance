@@ -1,6 +1,8 @@
 # BM Appearance
 
-Character creation and spawn selection for **VI:MP**, made by **Big Migs**.
+Character creation and spawn selection by **Big Migs**.
+
+**BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
 [Download 0.2.1](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.2.1/bm_appearance-v0.2.1.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
