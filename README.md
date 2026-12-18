@@ -2,7 +2,7 @@
 
 Character creation and spawn selection for **VI:MP**, made by **Big Migs**.
 
-[Download 0.2.0](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.2.0/bm_appearance-v0.2.0.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.2.1](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.2.1/bm_appearance-v0.2.1.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build uses catalogue icons and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
 

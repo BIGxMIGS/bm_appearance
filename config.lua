@@ -32,8 +32,8 @@ BMConfig = {
     -- Heading in radians. Map pins follow x and y. Set exact=true to use z directly.
     spawns = {
         {id='keys', label='The Keys', detail='South coast', x=-2388.4, y=-5847.9, z=3.9, exact=true, heading=1.571},
-        {id='ocean', label='Ocean Beach', detail='Vice Beach', x=1848.5, y=358.9, z=3.2, exact=true, heading=1.571},
-        {id='stockyard', label='Stockyard', detail='Vice City', x=-384.4, y=1812.0, z=3.0, exact=true, heading=3.142},
+        {id='ocean', label='Ocean Beach', detail='Vice Beach', x=1840.81, y=417.41, z=3.0, exact=true, heading=1.571},
+        {id='stockyard', label='Stockyard', detail='Vice City', x=-442.27, y=1782.07, z=3.5, exact=true, heading=3.142},
         {id='southside', label='Southside Dealerships', detail='Southside', x=-1640.0, y=-1877.7, z=5.0, exact=true, heading=0.0},
         {id='hospital', label='Hospital', detail='City entrance', x=-1176.7, y=1062.4, z=6.5, heading=0.0},
     },
