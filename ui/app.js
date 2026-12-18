@@ -525,7 +525,7 @@ function renderStudio(){
 // Personal notes are separate from saved looks and the server's item rules.
 const reported=new Set('F11C5D68 6BA65356 967D4685 7DE7F7D9 83380181 9406A31E 0300020B 4F319A6D E6AC4964 84593146 BC6F388F F183CFBF CD1606E4 0DED0891 1FAAAC0C 98A3197B FB25E303'.split(' '));
 const extraChecks=new Set('9C36858F 37D61C5A 146DA4E6 61B23F6E D95E4621'.split(' '));
-const fitLabels={fits:'Fits',missing:'Missing body',clips:'Clips',unsure:'Unsure',clear:'Clear'};
+const fitLabels={fits:'Fits',missing:'Missing body',clips:'Clipping',unsure:'Unsure',clear:'Clear'};
 let stars={}, reviews={}, reviewBuild='', fitFocus='', labVisible=false;
 const fitKey=id=>(model(targetPreset).group==='Men'?1:2)+':'+id+':0';
 const family=item=>item.label.split(' · ')[0];
@@ -594,6 +594,17 @@ function fitTools(choices,models,query){
     const id=pick.value,note=ratingOf(id);
     const progress=choices.filter(i=>ratingOf(i.id)).length+' / '+choices.length+' rated in section';
     $('fitHint').textContent=(id?id+' · '+(fitLabels[note]||'Unrated')+' · ':'')+progress;
+    const retry=$('repairTop');
+    retry.hidden=!['top','Shirts','Hoodies','outer','Sweatshirts','Vests'].includes(piece(id)?.slot);
+    retry.disabled=!!comparison||previewed!==targetPreset;
+    if(!retry.hidden)$('fitHint').textContent+=' · Missing arms or torso? Retry before rating.';
+    retry.onclick=()=>run(async()=>{
+        if(locked()||comparison||previewed!==targetPreset||!values(wear).includes(id))return;
+        status('Checking clothing and body layers…');
+        const result=await scene('repairTop',{preset:targetPreset,id});
+        if(!result.ok)throw Error(result.error||'Could not verify outfit.');
+        status('Outfit verified. Check the arms and torso before rating.');
+    });
     $('fitVotes').replaceChildren(...Object.entries(fitLabels).map(([vote,label])=>{
         const b=control(label,note===vote,()=>{
             if(!id||previewed!==targetPreset||!values(wear).includes(id))return;

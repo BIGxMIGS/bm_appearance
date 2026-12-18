@@ -8,7 +8,7 @@ local camera, viewForward, viewPed
 local placement, previewSite
 local staging = false
 local pedTurn, framing, zoom, brightness = 0, 'body', 1, 2.4
-local currentLook, pedMenu
+local currentLook, pedMenu, selectedCitizen
 local centreX,centreY,aspect,freeHeight,freeWidth=0.5,0.5,16/9,1,1
 local frames = {
     body = {distance=3.35, height=0.0},
@@ -439,15 +439,25 @@ local function readStyles(parts)
     end
     return next(saved) and saved or nil
 end
-local function restoreStyles(ped,model,styles,parts)
+local function restoreStyles(ped,model,styles,parts,rebuild)
     -- SetPlayerOutfit replaces everything. Only replay when the list is
     -- complete and matches the same model's verified slot and item set.
     if type(styles)~='table' or not SetPlayerOutfit or not SetGameMouseBlocked or
         not GetPedBodyControls or next(omitted) or outstanding then return parts end
     local hashes,variants,prior,wanted={},{},{},{}
+    local original,ordered={},{}
+    -- Keep relative order within both sets. The rollback uses the untouched order.
+    for _,item in ipairs(GetPlayerOutfit() or {}) do
+        original[#original+1]=item.hash
+        prior[#prior+1]=item.variant or 0
+        if not anatomy[slotOf(item.hash)] then ordered[#ordered+1]=item end
+    end
+    for i,hash in ipairs(original) do
+        if anatomy[slotOf(hash)] then ordered[#ordered+1]={hash=hash,variant=prior[i]} end
+    end
     local count,changed=0,false
     for _ in pairs(styles) do count=count+1 end
-    local worn=GetPlayerOutfit() or {}
+    local worn=ordered
     if count==0 or count>64 or #worn~=count then return parts end
     for i,item in ipairs(worn) do
         local slot=slotOf(item.hash)
@@ -457,34 +467,57 @@ local function restoreStyles(ped,model,styles,parts)
             if anatomy[slot] or not JDMEntry.removalSlot(('off:%08X'):format(slot)) then return parts end
             changed=true
         end
-        hashes[i],variants[i],prior[i]=item.hash,v,item.variant or 0
+        hashes[i],variants[i]=item.hash,v
         wanted[slot]={hash=item.hash,variant=v}
     end
     for slot in pairs(anatomy) do if not wanted[slot] then return parts end end
     for slot in pairs(parts) do if not wanted[slot] then return parts end end
     local function current() return ped==PlayerPedId() and model==GetEntityModel(ped) end
-    if not changed or not current() then return parts end
-    local function apply(values,expected)
-        if not current() or not SetPlayerOutfit(hashes,values) then return nil,'refused' end
-        local untilTime=GetGameTimer()+10000
-        local stable
+    if (not changed and not rebuild) or not current() then return parts end
+    local function apply(items,values,expected,repair)
+        if not current() or not SetPlayerOutfit(items,values) then return nil,'refused' end
+        local deadline=GetGameTimer()+10000
+        local stable,attempts=nil,0
+        local tried={}
+        local nextRepair=GetGameTimer()+2400
         repeat
             Wait(150)
             if not current() then return nil,'changed' end
             local snapshot=captureSlots()
-            local valid=true
-            for slot,part in pairs(expected) do if not matches(snapshot[slot],part) then valid=false break end end
-            for slot in pairs(snapshot) do if not expected[slot] then valid=false break end end
+            local valid,body,candidate=true,true,nil
+            for slot,part in pairs(expected) do
+                if not matches(snapshot[slot],part) then
+                    valid=false
+                    if anatomy[slot] then body=false
+                    elseif not tried[slot] and snapshot[slot]~=false and
+                        (slot==hairSlot or slot==0x83BC550A or JDMEntry.removalSlot(('off:%08X'):format(slot))) then
+                        candidate=slot
+                    end
+                end
+            end
+            for slot in pairs(snapshot) do if not expected[slot] then valid=false end end
             if valid then
                 stable=stable or GetGameTimer()
-                if GetGameTimer()-stable>=1100 then return snapshot end
-            else stable=nil end
-        until GetGameTimer()>=untilTime
+                -- The initial cached read can still be the pre-rebuild look.
+                if GetGameTimer()-stable>=1100 and GetGameTimer()>=nextRepair then return snapshot end
+            else
+                stable=nil
+                if repair and direct and body and candidate and attempts<4 and GetGameTimer()>=nextRepair then
+                    local target=expected[candidate]
+                    local accepted,reason=applyItem(target.hash,target.variant,false)
+                    if accepted or reason~='busy' then
+                        attempts=attempts+1
+                        tried[candidate]=true
+                        nextRepair=GetGameTimer()+1600
+                    end
+                end
+            end
+        until GetGameTimer()>=deadline
     end
-    local result,why=apply(variants,wanted)
-    if result then return result end
+    local result,why=apply(hashes,variants,wanted,true)
+    if result then return result,nil,true end
     if why=='refused' then return parts,'The game declined the saved styles. Using current colours.' end
-    if current() and apply(prior,parts) then return parts,'Saved styles did not settle. Restored previous colours.' end
+    if current() and apply(original,prior,parts,false) then return parts,'Saved styles did not settle. Restored previous colours.' end
     return nil,'Could not verify outfit styles. Reload the preview.'
 end
 local function dressPieces(ped,preset,wear,styles)
@@ -1879,12 +1912,66 @@ local function labRequest(data)
     return {ok=ok,error=why}
 end
 
-local function finishPedMenu()
+-- External wardrobes own garments after the initial stage. Do not pass
+-- inventory items through dressClothes, including its remembered resets.
+local function appearanceApplied(reason)
+    if selectedCitizen and activeTicket and not inEntry then
+        TriggerEvent('jdm_creator:appearanceApplied',selectedCitizen,reason)
+    end
+end
+local function restoreAppearance(ped,preset)
+    local look=currentLook
+    if JDMEntry.clothingAfterEntry~='external' then
+        return dress(ped,preset,look.wear,look.hair or nil,look.styles or nil,true)
+    end
+    owner,ownerModel=nil,nil
+    if not direct or type(GetPlayerOutfit)~='function' then return true end
+    local model=tonumber(preset.model)
+    local cosmetics={'Hair','Hair colour','Facial hair','Beard colour','Brows','Chest hair','Makeup','Nails','Tattoos'}
+    if changedAt then Wait(math.max(0,changedAt+1800-GetGameTimer())) changedAt=nil end
+    local function current()
+        return currentLook==look and activeTicket and PlayerPedId()==ped and GetEntityModel(ped)==model
+    end
+    for i,name in ipairs(cosmetics) do
+        if not current() then return false,'Character changed.' end
+        local id=(look.wear or {})[name]
+        local hash=type(id)=='string' and tonumber(id,16)
+        local slot,variant
+        if hash and byHash[hash] and byHash[hash].slot==name then
+            slot=slotOf(hash)
+            variant=variantFor(look.styles,slot,hash) or 0
+        elseif i<=2 then
+            local saved=(look.hair or {})[name]
+            if type(saved)=='string' and #saved==16 and saved:match('^%x+$') then
+                hash=tonumber(saved:sub(1,8),16)
+                variant=tonumber(saved:sub(9),16)
+                if slotOf(hash)==hairSlots[i][2] then slot=hairSlots[i][2] end
+            end
+        end
+        if slot and slot~=0 and not anatomy[slot] and not JDMEntry.removalSlot(('off:%08X'):format(slot)) then
+            local parts=captureSlots()
+            local part={hash=hash,variant=variant}
+            if parts[slot]~=false and not matches(parts[slot],part) and
+                not (i<=2 and (parts[hatSlot] or parts[0x119F1244])) then
+                if writePiece(ped,model,hash,variant,false) then
+                    local untilTime=GetGameTimer()+8500
+                    repeat
+                        Wait(150)
+                        if not current() then return false,'Character changed.' end
+                    until matches(captureSlots()[slot],part) or GetGameTimer()>=untilTime
+                end
+            end
+        end
+    end
+    return true
+end
+local function finishPedMenu(reason)
     release()
     pedMenu=nil
     focus(false)
     heldPed=nil
     brawl.refresh()
+    if reason then appearanceApplied(reason) end
 end
 
 RegisterNetEvent('jdm_creator:pedHint',function(message)
@@ -1932,6 +2019,31 @@ RegisterNUICallback('characterScene', function(data, reply)
     if action=='body' then
         return reply({ok=bodyReady and shape(PlayerPedId(),data.body)})
     end
+    if action=='repairTop' then
+        local item=type(data.id)=='string' and byHash[tonumber(data.id,16)]
+        local preset=JDMEntry.find(JDMEntry.presets,data.preset)
+        local ped=PlayerPedId()
+        if not direct or not item or not preset or GetEntityModel(ped)~=tonumber(preset.model)
+            or not ({top=true,Shirts=true,Hoodies=true,outer=true,Sweatshirts=true,Vests=true})[item.slot] then
+            return reply({ok=false,error='Select a worn upper garment on a compatible client.'})
+        end
+        staging=true
+        CreateThread(function()
+            local ok,result,why,applied=pcall(function()
+                local parts=captureSlots()
+                local hash=tonumber(item.id,16)
+                local part=parts[slotOf(hash)]
+                if not part or part.hash~=hash then return nil,'Wait for the selected garment to load.' end
+                return restoreStyles(ped,tonumber(preset.model),readStyles(parts),parts,true)
+            end)
+            staging=false
+            if not ok or not result or not applied then
+                return reply({ok=false,error=(ok and why) or 'Cannot verify the complete outfit. Reset the preview.'})
+            end
+            reply({ok=true})
+        end)
+        return
+    end
     if action=='wearing' then
         local preset=JDMEntry.find(JDMEntry.presets,data.preset)
         if not preset or GetEntityModel(PlayerPedId())~=tonumber(preset.model) then return reply({ok=false}) end
@@ -1952,13 +2064,13 @@ RegisterNUICallback('characterScene', function(data, reply)
                 if not preset then return false end
                 local ped=applyPed(preset)
                 if not ped then return false end
-                local dressed=dress(ped,preset,currentLook.wear,currentLook.hair or nil,currentLook.styles or nil,true)
+                local dressed=restoreAppearance(ped,preset)
                 if bodyReady then shape(ped,currentLook.body or {}) end
                 return dressed
             end)
             TriggerServerEvent('jdm_creator:pedCancel',pedMenu.id)
             staging=false
-            finishPedMenu()
+            finishPedMenu(ok and restored and 'cancel' or nil)
             if not ok or not restored then SendNUIMessage({type='creatorHint',message='Edits discarded. Reconnect to reload the saved appearance.'}) end
             reply({ok=true})
         end)
@@ -2144,10 +2256,11 @@ RegisterNetEvent('jdm_creator:characterResponse', function(request, response)
     pending = nil
     if response.ok and response.updated and pedMenu then
         currentLook=response.updated
-        finishPedMenu()
+        finishPedMenu('edit')
     end
     if response.ok and response.entered then
         activeTicket=ticket
+        selectedCitizen=response.entered.citizen_id
         local destination = placement and placement.destination
         currentLook = response.entered.appearance
         placement = nil
@@ -2156,6 +2269,7 @@ RegisterNetEvent('jdm_creator:characterResponse', function(request, response)
         if destination then CreateThread(finishWorldEntry) end
         if destination then TriggerEvent('playerSpawned', destination) end
         brawl.refresh()
+        appearanceApplied('entry')
     end
     reply(response)
 end)
@@ -2188,6 +2302,7 @@ RegisterNetEvent('jdm_creator:backToSlots',function(ticket)
     inEntry=true
     clearCopies()
     if bodyReady then shape(PlayerPedId(),{}) end
+    selectedCitizen=nil
     activeTicket,currentLook,heldPed,placement=nil,nil,nil,nil
     pedTurn,framing,zoom,brightness=0,'body',1,2.4
     TriggerEvent('jdm_creator:leavingCharacter')
@@ -2197,7 +2312,7 @@ RegisterNetEvent('jdm_creator:backToSlots',function(ticket)
 end)
 
 local function restore()
-    if inEntry or not currentLook then return end
+    if inEntry or not currentLook or not activeTicket then return end
     generation = generation + 1
     if restoring then return end
     restoring = true
@@ -2212,12 +2327,15 @@ local function restore()
                 if not preset then return false, 'Unknown character model.' end
                 local ped, err = applyPed(preset)
                 if not ped then return false, err end
-                local dressed,why=dress(ped,preset,currentLook.wear,currentLook.hair or nil,currentLook.styles or nil,true)
+                local dressed,why=restoreAppearance(ped,preset)
+                if inEntry or generation~=started or not currentLook then return false, "Appearance changed." end
                 if dressed and bodyReady then shape(ped,currentLook.body or {}) end
                 brawl.refresh()
                 return dressed,why
             end)
-            if not ok or not result then
+            if ok and result and generation==started then
+                appearanceApplied('restore')
+            elseif generation==started then
                 print('[jdm_creator] Appearance reload failed: '..tostring(reason or result))
             end
         until generation == started
@@ -2227,7 +2345,7 @@ end
 
 AddEventHandler('vimp-death:respawned',restore)
 RegisterNetEvent('jdm_creator:restoreLook',function(id,wear)
-    if inEntry then return end
+    if inEntry or not activeTicket or not currentLook then return end
     currentLook = {jdm_ped=id,wear=wear,body=currentLook and currentLook.body,
         hair=currentLook and currentLook.jdm_ped==id and currentLook.hair or nil,
         styles=currentLook and currentLook.jdm_ped==id and currentLook.styles or nil}

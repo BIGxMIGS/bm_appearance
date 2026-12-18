@@ -1,8 +1,14 @@
-# JDM Character Creator 0.1.7
+# JDM Character Creator 0.1.8
 
 Choose one of five characters, edit their appearance and select a spawn point on a north-up coordinate grid. This standalone resource uses VI:MP’s built-in SQLite storage.
 
 [Download the latest release](https://github.com/BIGxMIGS/jdm_creator/releases/latest) · [Installation](#install) · [Native reference](NATIVES.md)
+
+## What changed in 0.1.8
+
+- Clothing Lab offers **Retry top** for missing arms or torso. Normal previews still use individual pieces.
+- Complete outfit replays pair items with their variants, apply anatomy last and verify the result.
+- An optional inventory handoff lets another resource manage clothing after character entry. Existing servers keep Creator ownership by default.
 
 ## What changed in 0.1.7
 
@@ -119,6 +125,22 @@ end
 
 The export returns nil until entry. The local events `jdm_creator:characterSelected` and `jdm_creator:characterDeselected` pass the server player ID and standalone Citizen ID.
 
+### Inventory handoff
+
+Set `clothingAfterEntry = 'external'` in `entry_config.lua` only if another resource manages garments and accessories. The default `'creator'` keeps the original flow.
+
+Creator applies the saved look at entry to each session. After respawn or `jdm_creator:restoreLook` it restores the model, body and supported cosmetic pieces. The inventory must reapply equipped items after model changes and after leaving an in-place preview, including cancellation. The editor still previews the Creator look. A routing change alone does not trigger a refresh.
+
+Listen locally on the client after Creator finishes. The reason is `entry`, `restore`, `edit` or `cancel`. The event is available in both modes.
+
+```lua
+AddEventHandler('jdm_creator:appearanceApplied', function(citizenId, reason)
+    -- Ask your inventory to refresh equipped items for the active character.
+end)
+```
+
+On the server, use `exports.jdm_creator:GetSelectedCharacter(source)` and check the returned `citizen_id`. The saved Creator choices are in `appearance.wear` and the variant data in `appearance.styles`. These include cosmetic choices and removal markers. Map only known garments to inventory items. Never trust a client event to grant items. If you issue starting clothing, record the grant once per Citizen ID in the same transaction as the items. Creator does not create inventory items.
+
 ## Community
 
 [Open an issue](https://github.com/BIGxMIGS/jdm_creator/issues) with your VI:MP versions, preset, reproduction steps and expected result. Remove player identifiers and credentials before sharing logs. See [Contributing](CONTRIBUTING.md) for the pull request workflow and [wardrobe credits](NOTICE-wardrobe.md) for third-party notices.
@@ -133,7 +155,9 @@ Save note stores one observation per model and ID in client resource KVP. Clear 
 
 In Clothing, Accessories, Hair or Details, pick a style and an approximate colour family, or type words in any order or an item hash. Search spans the current section. Pick a group to clear filters. Star a card to save a local favourite without wearing it.
 
-Open Clothing Lab, try a piece, check the equipped item selected in the dropdown and rotate the character. Use Fits, Missing body, Clips or Unsure after visually inspecting it. Clear removes the rating. Report shows your local observations for copying. Nothing is uploaded. Ratings use the configured loader build (1.0.2.1), sex, item ID and default variant. The latest observation replaces the previous one and records the last preset. Ratings are shared across same-sex models. Update wardrobeBuild in client.lua when targeting another game build.
+Open Clothing Lab, try a piece, check the equipped item selected in the dropdown and rotate the character. If arms or torso disappear, choose the worn upper garment and click **Retry top** before rating. This requires a compatible client with a complete, unambiguous outfit. The retry sends clothing before anatomy, keeps variants aligned and checks subsequent reads. It attempts up to four individual slot repairs before trying to restore the original outfit. Reset the preview if restoration cannot be verified.
+
+Check the character visually. Slot checks cannot confirm that skin renders correctly. Use Fits, Missing body, Clipping or Unsure. Use Clipping for layers showing through each other. Clear removes the rating. Report shows your local observations for copying. Nothing is uploaded. Ratings use the configured loader build (1.0.2.1), sex, item ID and default variant. The latest observation replaces the previous one and records the last preset. Ratings are shared across same-sex models. Update wardrobeBuild in client.lua when targeting another game build.
 
 On female models the Clothing filters include 17 contributor reports and five untested Hawaiian shirt colours. These are review prompts. Individual selections and existing character outfits remain available. Shuffle skips the 17 reported pieces and any local missing-body or clipping ratings. No automatic layering is enabled. Without local VI:MP storage, favourites and ratings are unavailable.
 
