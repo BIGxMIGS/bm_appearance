@@ -170,10 +170,12 @@ dialog footer{display:flex;justify-content:space-between}
 /* Wardrobe browser and local review tools */
 #wardrobeTools,#fitBox>div {display:flex;align-items:center;gap:.36em;flex:none}
 #wardrobeTools select,#fitPiece {min-width:0;flex:1;width:0;padding:.55em .35em;color:#f5f3f0;background:#22232a;border:1px solid #ffffff1c;border-radius:.45em;font:inherit;font-size:.86em}
-#editor :is(#fitOpen,#fitExport,#fitVotes button){font-size:.83em;padding:.45em .58em;background:#ffffff0d}
+#editor :is(#fitOpen,#fitExport,#repairTop,#fitVotes button){font-size:.83em;padding:.45em .58em;background:#ffffff0d}
 #editor #fitOpen[aria-pressed=true],#editor #fitVotes button[aria-pressed=true]{background:#ffc2a1;color:#211714}
 #fitBox {display:grid;gap:.44em;padding:.6em;border:1px solid #ffa57347;background:#201c1e;border-radius:.64em}
 #fitVotes{flex-wrap:wrap}
+#fitPiece{min-width:0;flex:1}
+#repairTop,#fitExport{white-space:nowrap}
 #fitVotes button{flex:1 0 auto}
 #editor #fitHint {color:#ecc3b0;font-size:.82em}
 .wardrobeCard {display:grid;position:relative;min-width:0}

@@ -1,4 +1,6 @@
 JDMEntry = {
+    -- 'external' hands garments and accessories to an inventory after entry.
+    clothingAfterEntry = 'creator',
     faceLab = true, -- Local control inspector for the custom test client.
     -- Optional older single-slot method. It can rebuild the outfit and lose body parts.
     allowLegacyReplacement = true,
