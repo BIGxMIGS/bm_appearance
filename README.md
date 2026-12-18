@@ -14,6 +14,12 @@ Players can pick a character, customise their appearance and choose where to ent
 - Let players change into purchased clothes at a wardrobe.
 - Record purchases in SQL by Citizen ID so the server can verify ownership after reconnects.
 
+## Support the Project
+
+BM Appearance is free to use. If you’d like to support continued development, you can donate through PayPal. Thank you for helping keep the project going.
+
+[![Donate with PayPal](https://www.paypalobjects.com/en_US/i/btn/btn_donateCC_LG.gif)](https://www.paypal.com/donate/?hosted_button_id=T3364ASND6CKJ)
+
 ## Spawn locations
 
 Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** or **Hospital**. When upgrading from 0.1.9, copy the new `spawns` list into your existing config to keep your other settings.
