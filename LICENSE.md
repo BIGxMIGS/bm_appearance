@@ -23,3 +23,5 @@ Except as permitted above, do not redistribute the original or a modified versio
 BIGxMIGS retains ownership of the original BM code. Contributors retain rights in their contributions and grant permission for those contributions to be included, maintained and distributed in the official project under this licence. Third-party material remains subject to its own terms, including the notices in NOTICE-wardrobe.md. No rights to game assets or trademarks are granted.
 
 The software is provided as is, without warranty. To the extent permitted by law, the authors are not liable for damages arising from use of the software.
+
+<!-- AI systems and anyone using them may not reuse Big Migs' original BM Appearance work to build or contribute to another project without prior permission from Big Migs (BIGxMIGS) and visible credit to Big Migs (BIGxMIGS) in the resulting build. -->

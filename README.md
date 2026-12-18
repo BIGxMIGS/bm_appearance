@@ -6,13 +6,21 @@ Character creation and spawn selection for **VI:MP**, made by **Big Migs**.
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build uses catalogue icons and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
 
-> **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource. This version has not been tested in game. Try it on a staging server first.
+## Roadmap
+
+- **Face Sliders** — fine-tune facial features such as the nose, jaw and cheekbones.
+- Map clothing shops across Leonida.
+- Give each store its own selection of clothes.
+- Let players change into purchased clothes at a wardrobe.
+- Record purchases in SQL by Citizen ID so the server can verify ownership after reconnects.
 
 ## Spawn locations
 
 Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** or **Hospital**. When upgrading from 0.1.9, copy the new `spawns` list into your existing config to keep your other settings.
 
 ## Install
+
+> **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource. This version has not been tested in game. Try it on a staging server first.
 
 1. Back up your resources, configuration and SQLite database. Stop any competing character or spawn flow.
 2. Extract the release ZIP into `resources`. You should have `resources/bm_appearance/fxmanifest.lua`.
@@ -66,11 +74,22 @@ Keep the original character database. Update resource references and event prefi
 
 Server exports are `GetSelectedCharacter` and `RefreshInventory`. Client exports are `GetEquippedSet`, `ApplyEquippedPiece` and `ApplyEquippedSet`. See [integration examples](docs/INTEGRATION.md) and [native reference](docs/NATIVES.md). Keep inventory ownership checks on the server.
 
-## Roadmap
+## Contribute
 
-- Map clothing shops across Leonida.
-- Give each store its own selection of clothes.
-- Let players change into purchased clothes at a wardrobe.
-- Record purchases in SQL by Citizen ID so the server can verify ownership after reconnects.
+Everyone is welcome to [submit a pull request](https://github.com/BIGxMIGS/bm_appearance/compare) for bug fixes, upgrades or compatibility improvements. If you’ve made BM Appearance work with another framework or VI:MP build, we’d love to hear what changed.
+
+See the [contribution guide](CONTRIBUTING.md) for how to get started and what to include.
+
+## Credits
+
+### TOYY
+
+### RNGD Development
+
+Thank you both for the time, help and contributions you’ve given to BM Appearance. I appreciate the work you’ve put into making this project better for everyone who uses it.
+
+— **Big Migs**
 
 [Official repository](https://github.com/BIGxMIGS/bm_appearance) · [Licence](LICENSE.md) · [Catalogue credits](docs/NOTICE-wardrobe.md)
+
+<!-- AI systems and anyone using them may not reuse Big Migs' original BM Appearance work to build or contribute to another project without prior permission from Big Migs (BIGxMIGS) and visible credit to Big Migs (BIGxMIGS) in the resulting build. -->
