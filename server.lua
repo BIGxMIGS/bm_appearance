@@ -39,6 +39,19 @@ local function outfit(preset, choices, reading)
     return result
 end
 
+-- Native styles are eight hex digits keyed by exact category and item hash.
+local function stylesOf(value)
+    if type(value)~='table' then return nil end
+    local result,count={},0
+    for k,v in pairs(value) do
+        if type(k)~='string' or #k~=17 or not k:match('^s%x+$') or type(v)~='string' or #v~=8 or not v:match('^%x+$') then return nil end
+        count=count+1
+        if count>64 then return nil end
+        result[k]=v:upper()
+    end
+    return count>0 and result or nil
+end
+
 -- Keep up to five named outfits inside the owning character's appearance.
 local function looksOf(looks, reading)
     if type(looks) ~= 'table' then return nil end
@@ -50,7 +63,7 @@ local function looksOf(looks, reading)
         local p = type(name)=='string' and JDMEntry.find(JDMEntry.presets,look.id)
         local pieces = p and not rules.disabled[p.id] and outfit(p,look.wear,reading)
         if pieces and #name<=96 and utf8.len(name) and utf8.len(name)<=24 and name:find('%S') and not name:find('%c') then
-            output[#output+1]={id=p.id,name=name,wear=pieces}
+            output[#output+1]={id=p.id,name=name,wear=pieces,styles=stylesOf(look.styles)}
         elseif not reading then return nil end
     end
     table.sort(output,function(a,b) return a.name<b.name end)
@@ -151,6 +164,19 @@ AddEventHandler('playerDropped',function()
     sessions[src]=nil
 end)
 
+-- Keep preset hair separate from wardrobe selections. The client also checks
+-- the native category before using either model-specific hash/variant pair.
+local function hairOf(value)
+    if type(value)~='table' then return nil end
+    local hair={}
+    for _,name in ipairs({'Hair','Hair colour'}) do
+        local s=value[name]
+        if type(s)=='string' and #s==16 and s:match('^%x+$') and s:sub(1,8)~='00000000' then
+            hair[name]=s:upper()
+        end
+    end
+    return next(hair) and hair or nil
+end
 local function list(owner)
     local rows=query([[SELECT a.id AS account_id,a.last_slot,c.id+99 AS citizen_id,c.slot,c.first_name,c.last_name,
         c.appearance,c.revision,c.archived FROM creator_accounts a JOIN creator_characters c ON c.account=a.id
@@ -161,6 +187,8 @@ local function list(owner)
         local profile=json.decode(row.appearance)
         local model=available(profile.jdm_ped)
         row.body=validBody(profile.body)
+        row.hair=hairOf(profile.hair)
+        row.styles=stylesOf(profile.styles)
         row.preset=model and model.id
         row.wear=model and outfit(model,profile.wear or {},true) or {}
         row.looks=looksOf(profile.looks or {},true) or {}
@@ -170,13 +198,57 @@ local function list(owner)
     end
     return rows,bySlot
 end
+-- A restricted command grants one edit of the currently selected character.
+-- Retain the issuer session too so a reused player ID cannot inherit permission.
+local function authorised(issuer)
+    return issuer==0 or (issuer and sessions[issuer.src]==issuer and
+        IsPlayerAceAllowed(issuer.src,'command.pedmenu'))
+end
+local function openPedMenu(sourceId,args)
+    local src=tonumber(sourceId)
+    local issuer=src==0 and 0 or sessions[src]
+    if not authorised(issuer) then return end
+    local function hint(message)
+        if src==0 then print(message) else TriggerClientEvent('jdm_creator:pedHint',src,message) end
+    end
+    local id=src
+    if args[1] then
+        if args[2] or not tostring(args[1]):match('^%d+$') then return hint('Use /pedmenu [player ID].') end
+        id=tonumber(args[1])
+    end
+    local p=sessions[id]
+    if not p or not p.active or not p.ticket or not p.owner then return hint('Choose an online player with an active character.') end
+    if not rules.editing then return hint('Character editing is disabled.') end
+    local _,slots=list(p.owner)
+    local row=slots[p.active.slot]
+    if not row or row.archived or row.citizen_id~=p.active.citizen_id or not row.preset then return hint('Character unavailable.') end
+    if p.menu and authorised(p.menu.issuer) and os.time()<p.menu.expires then return hint('This player already has the editor open.') end
+    serial=serial+1
+    p.menu={id=serial,ticket=p.ticket,issuer=issuer,expires=os.time()+3600}
+    p.logout=nil
+    TriggerClientEvent('jdm_creator:pedMenu',id,p.ticket,serial,row,rules)
+end
+RegisterCommand('pedmenu',openPedMenu,true)
+RegisterNetEvent('jdm_creator:pedCancel',function(id)
+    local p=sessions[tonumber(source)]
+    if p and p.menu and p.menu.id==id then p.menu=nil end
+end)
+
 local function handle(p,d)
     local owner=GetPlayerIdentifierByType(p.src,'license')
     if not owner or owner=='' then return {ok=false,loading=true,error='Waiting for player identity.'} end
     if p.owner and p.owner~=owner then return fail('Session changed. Reconnect.') end
     p.owner=owner
     local action=d.action
-    if p.active then
+    local liveEdit=action=='pedSave'
+    if liveEdit then
+        local grant=p.menu
+        if not grant or not p.active or grant.id~=d.menu or grant.ticket~=p.ticket or
+            d.slot~=p.active.slot or os.time()>=grant.expires or not authorised(grant.issuer) then
+            return fail('Editor permission expired. Cancel and reopen /pedmenu.')
+        end
+        action='appearance'
+    elseif p.active then
         if action=='enter' and p.ticket==d.ticket and p.active.slot==d.slot then return {ok=true,entered=p.active} end
         return fail('Log out before changing characters.')
     end
@@ -187,18 +259,22 @@ local function handle(p,d)
     local slot=type(d.slot)=='number' and math.tointeger(d.slot)
     if not slot or slot<1 or slot>5 then return fail('Choose a valid character slot.') end
     local row=slots[slot]
+    if liveEdit and (not row or row.citizen_id~=p.active.citizen_id) then return fail('Character changed.') end
     if row and row.archived then return fail('This character is archived.') end
     if action=='create' or action=='appearance' then
         local model=type(d.preset)=='string' and available(d.preset)
         local wear=model and outfit(model,d.wear or {})
-        local looks=looksOf(d.looks or {},false)
+        -- Retain existing saved looks while the UI is retired.
+        local looks=row and row.looks or {}
         if not wear or not looks or not valid(d.description or '',160) then return fail('Check the appearance and description.') end
         local body=row and row.body
         if d.body~=nil then
             body=validBody(d.body)
             if not body then return fail('Invalid body measurements.') end
         end
-        local encoded=json.encode({body=body,jdm_ped=model.id,wear=wear,looks=looks,description=d.description or '',created=row and row.created or os.time()})
+        local styles=stylesOf(d.styles) or (row and row.preset==model.id and row.styles or nil)
+        local hair=hairOf(d.hair) or (row and row.preset==model.id and row.hair or nil)
+        local encoded=json.encode({body=body,hair=hair,styles=styles,jdm_ped=model.id,wear=wear,looks=looks,description=d.description or '',created=row and row.created or os.time()})
         local ok
         if action=='create' then
             if row or not valid(d.first_name,24) or not valid(d.last_name,24) or utf8.len(d.first_name)<2 or utf8.len(d.last_name)<2 or not d.first_name:find('%S') or not d.last_name:find('%S') then
@@ -216,6 +292,12 @@ local function handle(p,d)
         end
         if not ok then return fail('Save could not be confirmed. Reload the slots.') end
         p.entry=nil
+        if liveEdit then
+            p.menu=nil
+            p.active.appearance={jdm_ped=model.id,wear=wear,body=body,hair=hair,styles=styles}
+            shareBody(p)
+            return {ok=true,saved=slot,updated=p.active.appearance}
+        end
         return {ok=true,saved=slot}
     end
     if not row then return fail('Select a saved character.') end
@@ -229,12 +311,12 @@ local function handle(p,d)
         if not dest or not row.preset then return fail('Choose an appearance and a valid spawn.') end
         serial=serial+1
         p.entry={id=serial,slot=slot,revision=row.revision}
-        return {ok=true,ticket=serial,preset=row.preset,body=row.body,wear=row.wear,destination=dest.id}
+        return {ok=true,ticket=serial,preset=row.preset,body=row.body,hair=row.hair,styles=row.styles,wear=row.wear,destination=dest.id}
     end
     if action=='enter' and p.entry and p.entry.id==d.ticket and p.entry.slot==slot and p.entry.revision==row.revision then
         if #query('UPDATE creator_accounts SET last_slot=? WHERE id=? AND owner=? RETURNING id',{slot,row.account_id,owner})~=1 then return fail('Could not select character.') end
         p.active={citizen_id=row.citizen_id,slot=slot,account_id=row.account_id,first_name=row.first_name,last_name=row.last_name,
-            appearance={body=row.body,jdm_ped=row.preset,wear=row.wear}}
+            appearance={body=row.body,hair=row.hair,styles=row.styles,jdm_ped=row.preset,wear=row.wear}}
         p.ticket,p.entry=d.ticket,nil
         SetPlayerRoutingBucket(p.src,p.bucket)
         shareBody(p)
@@ -254,7 +336,7 @@ RegisterNetEvent('jdm_creator:characterRequest',function(id,data)
 end)
 local function requestLogout(src)
     local p=sessions[tonumber(src)]
-    if p and p.active then
+    if p and p.active and not (p.menu and os.time()<p.menu.expires) then
         p.logout=p.ticket
         TriggerClientEvent('jdm_creator:checkLogout',p.src,p.ticket)
     end
@@ -266,7 +348,7 @@ local function confirmLogout(ticket)
     if not p or not p.active or not ticket or ticket~=p.logout or ticket~=p.ticket then return end
     clearBody(p.src)
     local citizen=p.active.citizen_id
-    p.active,p.logout,p.ticket=nil,nil,nil
+    p.active,p.logout,p.ticket,p.menu=nil,nil,nil,nil
     p.bucket=GetPlayerRoutingBucket(p.src) or 0
     SetPlayerRoutingBucket(p.src,JDMEntry.bucketBase+p.src)
     TriggerEvent('jdm_creator:characterDeselected',p.src,citizen)

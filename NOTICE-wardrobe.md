@@ -66,3 +66,34 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+
+## Optional local images
+
+The public ZIP includes the two index files. Third-party image sheets and the map image are excluded.
+
+The [rage.tools GTA VI ped catalogue](https://rage.tools/#/gta6/peds) supplies the portrait sheets and [Leonida map](https://rage.tools/#/gta6/map). Kit metadata and map bounds come from [vi-data](https://github.com/ragetools/vi-data). The portrait index uses exact kit names. Map bounds are west -11264, east 4096, south -9216 and north 10752.
+
+Clothing, hair and tattoo thumbnails are from [Viced](https://viced.gg/style), used on the development server with permission. This project's code licence does not grant rights to redistribute these images. Wardrobe keys map to matching names and colour variants, including Jason and Lucia variants when supplied. Unmatched items use a category icon.
+
+MIT License
+
+Copyright (c) 2026 rage.tools contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

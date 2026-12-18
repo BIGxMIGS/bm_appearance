@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>JDM VI:MP Characters</title>
     <link rel="stylesheet" href="style.css">
+    <script src="portraits.js" defer></script>
+    <script src="wardrobe-art.js" defer></script>
     <script src="app.js" defer></script>
 </head>
 <body>
@@ -19,22 +21,41 @@
             <button type="button" id="retry" hidden>Try again</button>
         </section>
 
-        <section id="picker" hidden>
-            <div class="section-head">
-                <div><h1>Select a character</h1><p>Select a character or start with an empty slot.</p></div>
-                <p id="slotCount"></p>
-            </div>
-            <div id="slotGrid" class="slot-grid" aria-label="Character slots"></div>
-            <div class="actions picker-actions">
-                <button type="button" id="removeSlot" class="secondary">Remove character</button>
-                <button type="button" id="editAppearance" class="secondary">Edit appearance</button>
+        <section id="picker" hidden aria-labelledby="rosterTitle">
+            <div class="arrival rosterMenu">
+                <div class="arrivalHead">
+                    <span class="arrivalKicker">LEONIDA &nbsp; / &nbsp; CHARACTERS</span>
+                    <h1 id="rosterTitle">Who’s playing?</h1>
+                    <p id="slotCount"></p>
+                </div>
+                <div id="slotGrid" role="group" aria-label="Character slots"></div>
                 <button type="button" id="continue">Choose spawn <span aria-hidden="true">→</span></button>
+            </div>
+            <div id="rosterPreview" aria-live="polite">
+                <div id="rosterScene"></div>
+                <div id="rosterFallback"></div>
+                <div class="rosterTools">
+                    <button type="button" id="editAppearance">Edit appearance</button>
+                    <button type="button" id="removeSlot" title="Remove character" aria-label="Remove character">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
+                    </button>
+                </div>
+                <div class="rosterOrbit" role="group" aria-label="Character view">
+                    <button type="button" id="rosterLeft" aria-label="Turn left">↶</button>
+                    <button type="button" id="rosterFront">Front</button>
+                    <button type="button" id="rosterRight" aria-label="Turn right">↷</button>
+                </div>
+                <div class="identityCaption">
+                    <span id="citizenLabel" class="arrivalKicker"></span>
+                    <h2 id="characterName"></h2>
+                    <p id="characterBio"></p>
+                </div>
             </div>
         </section>
 
         <section id="editor" hidden>
             <nav id="sections" aria-label="Character creator"></nav>
-            <nav id="categoryRail" aria-label="Wardrobe categories" hidden></nav>
+            <nav id="categoryRail" aria-label="Creator categories" hidden></nav>
             <aside class="drawer">
                 <form id="characterForm">
                     <header><div class="monogram">JD</div><div><div class="brandline">JDM VI:MP &nbsp; / &nbsp; <span id="editorSlot"></span></div><h1 id="editorTitle"></h1><p id="look"></p></div></header>
@@ -49,6 +70,12 @@
                 <button id="wearSolo" type="button" hidden></button>
                 <div id="groups"></div>
                 <input id="filter" type="search" placeholder="Search by name or colour" aria-label="Search catalogue">
+                <div id="pedFilters" hidden>
+                    <select id="pedAge" aria-label="Age"><option value="">All ages</option><option value="young">Young</option><option value="adult">Adult</option><option value="elder">Elder</option><option value="mixed">Mixed</option><option value="unknown">Unclassified</option></select>
+                    <select id="pedKind" aria-label="Role"></select>
+                    <select id="pedArt" aria-label="Portrait"><option value="">All models</option><option value="yes">With photo</option><option value="no">No photo</option></select>
+                    <button id="clearPeds" type="button" title="Reset model filters" aria-label="Reset model filters">&#8634;</button>
+                </div>
                 <div id="wardrobeTools" hidden>
                     <select id="stylePick" aria-label="Style"></select>
                     <select id="shadePick" aria-label="Colour family" title="Approximate colour family"></select>
@@ -77,9 +104,6 @@
                     <span id="pagePosition"></span>
                     <button type="button" id="pageNext">Next</button>
                 </div>
-                <details id="looksPanel"><summary>Saved looks <span id="lookCount"></span></summary>
-                <div class="lookLine"><input id="lookName" maxlength="24" placeholder="Name this look" aria-label="Look name"><button id="saveLook">Add</button></div>
-                <div id="looksList"></div><p>Changes save when you finish.</p></details>
                 <div id="equipped"></div>
                 <div class="info"><span id="count"></span><button id="reset" hidden>Reset outfit</button><button id="labOpen" hidden>Face Lab</button><button id="partIds">Part IDs</button></div>
             </aside>
@@ -101,7 +125,7 @@
                     <div id="frames">
                         <button data-frame="face">Face</button><button data-frame="upper">Upper body</button><button data-frame="legs">Legs</button><button data-frame="feet">Feet</button><button data-frame="body">Full body</button>
                     </div>
-                    <div class="lens"><button id="turnLeft" aria-label="Rotate left">↶</button><button id="turnRight" aria-label="Rotate right">↷</button><label>Light<input id="light" type="range" min="0" max="5" step=".1" value="2.4"></label>
+                    <div class="lens"><button id="turnLeft" aria-label="Rotate left">↶</button><button id="turnRight" aria-label="Rotate right">↷</button><label title="Local daylight only. Zero restores world time.">Daylight<input id="light" type="range" min="0" max="5" step=".1" value="2.4"></label>
                     <label>Zoom<input id="zoom" type="range" min=".7" max="1.6" step=".05" value="1"></label><button id="homeCamera">Reset view</button></div>
                 </div>
                 <div class="hint">Drag to rotate &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Ctrl + Z to undo</div>
@@ -117,7 +141,7 @@
     <header><div><small>LOCAL PREVIEW</small><h2 id="labHeading">Face Lab</h2></div><button id="labExit">Done</button></header>
     <p id="labModel"></p>
     <div class="labLine" id="labViews"><button data-view="face">Face</button><button data-view="upper">Upper body</button><button data-view="body">Full body</button></div>
-    <div class="sculpt"><label id="labLampRow">Studio light<span class="measurement" id="labLampValue"></span><input type="range" min="0" max="10" step="0.2" value="5" id="labLamp"></label></div>
+    <div class="sculpt"><label id="labLampRow">Daylight<span class="measurement" id="labLampValue"></span><input type="range" min="0" max="5" step="0.2" value="2.4" id="labLamp"></label></div>
     <div class="labLine"><select id="labFilter" aria-label="Control group"><option value="Head">Head leads</option><option value="Accessories">Accessory leads</option><option value="new">Unmapped</option><option value="unknown">No notes or leads</option><option value="all">All controls</option><option value="notes">With notes</option></select><input id="labFind" type="search" placeholder="ID or label" aria-label="Search controls"></div>
     <div class="labLine"><button id="labPrev" aria-label="Previous control">‹</button><select id="labChoice" aria-label="Control"></select><button id="labNext" aria-label="Next control">›</button></div>
     <p id="labBase"></p><p id="labHint"></p>
@@ -139,19 +163,21 @@
             <p>This removes the character from play. Its slot stays reserved and its saved appearance is retained.</p>
             <footer><button class="secondary" id="cancelRemove">Cancel</button><button id="confirmRemove">Remove character</button></footer>
         </dialog>
-        <section id="spawn" hidden>
-            <div class="section-head">
-                <div><h1>Choose your spawn</h1><p id="spawnCharacter"></p></div>
+        <section id="spawn" hidden aria-label="Select your arrival point">
+            <div class="arrival">
+                <div class="arrivalHead"><span class="arrivalKicker">LEONIDA &nbsp; / &nbsp; ARRIVALS</span>
+                    <h1>Where to?</h1><p id="spawnCharacter"></p>
+                </div>
+                <div id="spawnGrid" aria-label="Spawn locations"></div>
+                <div class="arrivalActions">
+                    <button type="button" id="enterCity">Enter city <span aria-hidden="true">&#8594;</span></button>
+                    <button type="button" id="backToSlots">&#8592; &nbsp; Back to characters</button>
+                </div>
             </div>
-            <label id="nativeOption" hidden><input id="nativeBody" type="checkbox"> Use original player controls and voice for this session
-                <small>Leave this off to play as your selected character. Turning it on switches to the original player.</small>
-            </label>
-
-            <label id="defaultOption" hidden><input id="defaultOnly" type="checkbox"> Use the default outfit for this session without changing my saved look</label>
-            <div id="spawnGrid" class="spawn-grid" aria-label="Spawn locations"></div>
-            <div class="actions">
-                <button type="button" class="secondary" id="backToSlots">Back to slots</button>
-                <button type="button" id="enterCity">Enter city <span aria-hidden="true">→</span></button>
+            <div id="mapViewport" aria-label="Leonida map">
+                <div id="mapCanvas"><div id="mapPins"></div></div>
+                <span class="north" aria-hidden="true">N</span>
+                <div class="mapCaption"><span class="arrivalKicker">ARRIVAL POINT</span><strong id="mapName"></strong></div>
             </div>
         </section>
         <p id="status" class="status" role="status" aria-live="polite"></p>
