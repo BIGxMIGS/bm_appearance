@@ -10,7 +10,7 @@ BMConfig = {
     categories = {Appearance=true, Body=true, ['Hair & style']=true, Details=true, Clothing=true, Accessories=true},
     spawnSelector = true,
     spawnMode = 'fixed', -- when selector is off: 'fixed' or 'last'
-    fixedSpawn = {x=-2283.9, y=-5936.5, z=2.9, heading=0.0}, -- also used on first entry
+    fixedSpawn = {x=-2388.4, y=-5847.9, z=3.9, heading=0.0}, -- also used on first entry
     firstPreset = {Women='', Men=''}, -- optional preferred IDs
     -- false hides underwear in Wearing and blocks removal. It does not equip missing garments.
     underwearRemovable = true,
@@ -29,14 +29,13 @@ BMConfig = {
     -- Manual HOME capture. Keep the original ped height and native heading.
     room = {label="BM studio", interior=true, fixed=true, x=1.373, y=3514.733, z=3.717, heading=2.69},
     studio = {x = -2283.9, y = -5936.5, z = 2.9, heading = 1.571},
-    -- Heading in radians. Ground probes use z as a search hint. Map pins follow x and y.
+    -- Heading in radians. Map pins follow x and y. Set exact=true to use z directly.
     spawns = {
-        {id='keys', label='The Keys', detail='South coast', x=-2283.9, y=-5936.5, z=2.9, heading=1.571},
-        {id='ocean', label='Ocean Beach', detail='Vice Beach', x=1628.0, y=130.2, z=35.0, probeGround=true, heading=1.571},
-        {id='stockyard', label='Stockyard', detail='Vice City', x=-356.4, y=1839.0, z=35.0, probeGround=true, heading=3.142},
-        {id='shore', label='Beachfront', detail='Waterfront', x=-1782.7, y=-1913.0, z=5.0, heading=0.0},
+        {id='keys', label='The Keys', detail='South coast', x=-2388.4, y=-5847.9, z=3.9, exact=true, heading=1.571},
+        {id='ocean', label='Ocean Beach', detail='Vice Beach', x=1848.5, y=358.9, z=3.2, exact=true, heading=1.571},
+        {id='stockyard', label='Stockyard', detail='Vice City', x=-384.4, y=1812.0, z=3.0, exact=true, heading=3.142},
+        {id='southside', label='Southside Dealerships', detail='Southside', x=-1640.0, y=-1877.7, z=5.0, exact=true, heading=0.0},
         {id='hospital', label='Hospital', detail='City entrance', x=-1176.7, y=1062.4, z=6.5, heading=0.0},
-        {id='west', label='West side', detail='West district', x=-2860.3, y=-273.1, z=4.7, heading=0.0},
     },
     -- Quick Select. Remove a line to hide that model. Keep at least one available model.
     presets = {

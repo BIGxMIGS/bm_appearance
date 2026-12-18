@@ -2,11 +2,15 @@
 
 Character creation and spawn selection for **VI:MP**, made by **Big Migs**.
 
-[Download 0.1.9](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.1.9/bm_appearance-v0.1.9.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.1.10](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.1.10/bm_appearance-v0.1.10.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build uses catalogue icons and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
 
 > **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource. This version has not been tested in game. Try it on a staging server first.
+
+## Spawn locations
+
+Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** or **Hospital**. When upgrading from 0.1.9, copy the new `spawns` list into your existing config to keep your other settings.
 
 ## Install
 
@@ -32,7 +36,7 @@ The main switches come first in `config.lua`. Scroll down for spawn coordinates,
 | `categories` | Show or hide editor tabs. With Appearance hidden, new characters use the first eligible model. |
 | `room`, `studio` | Preview room and outdoor fallback. Use radians for heading. |
 | `spawnSelector` | When false, use `spawnMode = 'fixed'` for `fixedSpawn` or `'last'` for the last recorded position with a fixed fallback. Players still choose a character. |
-| `spawns` | Add a unique ID, label, detail, x, y, z and heading. The map positions pins automatically from x and y. Ocean Beach and Stockyard use z as a ground search hint. |
+| `spawns` | Add a unique ID, label, detail, x, y, z and heading. The map positions pins automatically from x and y. Use `exact=true` for a known height. Otherwise the game checks ground level. |
 | `presets`, `peds`, `clothing` | Remove Quick Select rows or set catalogue IDs to false. Leave at least one compatible ped. Reassign disabled models before locking edits. |
 
 Last position is sampled every 15 seconds in the main routing bucket and on logout when last mode is enabled. Abrupt disconnects may use an earlier sample.
@@ -49,6 +53,10 @@ Last position is sampled every 15 seconds in the main routing bucket and on logo
 add_ace group.admin command.pedmenu allow
 add_principal identifier.license:<license> group.admin
 ```
+
+## Database setup
+
+With `characterAdapter = false`, BM Appearance automatically creates `creator_accounts` and `creator_characters` in VI:MP’s SQLite database on startup. No SQL import is needed for a fresh install. Keep persistent SQLite storage enabled. With a framework adapter, the framework manages storage.
 
 ## Upgrades and integrations
 
