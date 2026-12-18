@@ -5,7 +5,8 @@ JDMEntry = {
     switchKey = "F7",
     -- Reserve 1800000 and above for private character sessions.
     bucketBase = 1800000,
-    -- Paste the /jdmroom line here to use a streamed room for previews.
+    -- Manual HOME capture. Keep the original ped height and native heading.
+    room = {label="JDM studio", interior=true, fixed=true, x=1.373, y=3514.733, z=3.717, heading=2.69},
     studio = {x = -2283.9, y = -5936.5, z = 2.9, heading = 90.0},
     presets = {
         -- GTA VI 64-bit model keys from the public gta6-native-db model table.

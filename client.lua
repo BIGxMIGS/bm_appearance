@@ -1,21 +1,15 @@
-local original, useOriginal
-local function rememberPlayer(ped)
-    if original or GetPlayerModelChangeState() ~= 0 or not IsPedHuman(ped) then return end
-    local key = GetEntityModel(ped)
-    if key ~= 0 then
-        original = {model=string.format('0x%016X', key), group=IsPedMale(ped) and 'Men' or 'Women'}
-    end
-end
 local sequence = 0
-local pending
+local pending, activeTicket
+local restoring, generation = false, 0
 local opened = false
 local inEntry = true
 local heldPed
 local camera, viewForward, viewPed
-local placement
+local placement, previewSite
 local staging = false
-local orbit, framing, zoom, brightness = 0, 'body', 1, 2.4
-local light, fillLight, currentLook
+local pedTurn, framing, zoom, brightness = 0, 'body', 1, 2.4
+local currentLook, pedMenu
+local centreX,centreY,aspect,freeHeight,freeWidth=0.5,0.5,16/9,1,1
 local frames = {
     body = {distance=3.35, height=0.0},
     legs = {distance=1.85,height=-0.43},
@@ -24,6 +18,15 @@ local frames = {
     face = {distance=0.98, height=0.66}
 }
 
+local function setLayout(layout)
+    if type(layout)~='table' then return end
+    local function clamp(v,lo,hi,default) return math.min(hi,math.max(lo,tonumber(v) or default)) end
+    centreX=clamp(layout.x,0.15,0.88,0.5)
+    centreY=clamp(layout.y,0.15,0.85,0.5)
+    aspect=clamp(layout.aspect,0.6,5,16/9)
+    freeHeight=clamp(layout.h,0.28,1,1)
+    freeWidth=clamp(layout.w,0.1,1,1)
+end
 local function hold(ped)
     if heldPed == ped then return end
     heldPed = ped
@@ -33,7 +36,93 @@ local function hold(ped)
     end
 end
 
+local savedClock
+local function daylight(stop)
+    if not SetClockTime or not GetClockHours or not GetClockMinutes then return end
+    if stop or brightness<=0 then
+        if savedClock then
+            local w=GlobalState and (GlobalState.vimpTrainerWorld or GlobalState.vimpWorld)
+            local h,m=savedClock[1],savedClock[2]
+            if type(w)=='table' and tonumber(w.hour) and tonumber(w.minute) then h,m=w.hour,w.minute end
+            SetClockTime(h,m,0,false)
+            savedClock=nil
+            TriggerEvent('jdm_creator:studioClock',false)
+        end
+        return
+    end
+    if not savedClock then savedClock={GetClockHours(),GetClockMinutes()} end
+    TriggerEvent('jdm_creator:studioClock',true)
+    local minute=math.floor(432+math.min(5,brightness)*120)
+    SetClockTime(minute//60,minute%60,0,false)
+end
+local pinnedRoom
+local function releaseRoom()
+    if pinnedRoom then UnpinInterior(pinnedRoom) end
+    pinnedRoom=nil
+end
+
+-- The preview camera keeps its original axis. UI turns are degrees, but
+-- VI:MP entity headings (including the HOME capture) are radians.
+local posedPed,poseTicks,appliedLens,anchor
+local headTargetAvailable=type(SetIkTarget)=='function'
+local function freePose()
+    if posedPed and DoesEntityExist(posedPed) then
+        TaskClearLookAt(posedPed)
+        SetPedCanHeadIk(posedPed,true)
+        SetPedCanUseAutoConversationLookat(posedPed,true)
+        SetPedCanPlayAmbientAnims(posedPed,true)
+        SetPedCanPlayAmbientBaseAnims(posedPed,true)
+        if pedMenu and posedPed==PlayerPedId() then SetEntityHeading(posedPed,pedMenu.heading) end
+    end
+    posedPed=nil
+end
+
+local function posePreview(ped,force)
+    local site=pedMenu or previewSite
+    if not site or ped==0 or not DoesEntityExist(ped) then return end
+    if posedPed~=ped then
+        freePose()
+        posedPed,poseTicks,force=ped,0,true
+    end
+    if force or poseTicks==0 then
+        if force or not headTargetAvailable then TaskClearLookAt(ped) end
+        SetPedCanHeadIk(ped,headTargetAvailable)
+        SetPedCanUseAutoConversationLookat(ped,false)
+        SetPedCanPlayAmbientAnims(ped,false)
+        SetPedCanPlayAmbientBaseAnims(ped,false)
+    end
+    poseTicks=(poseTicks+1)%15
+    -- The sidebar shifts the lens sideways. Aim from the ped to the lens,
+    -- not along the camera axis, and preserve the user's rotation offset.
+    local front=site.heading
+    local c=appliedLens
+    if camera and c and anchor and viewPed==ped then
+        local dx=c.tx+c.x*c.distance-anchor.x
+        local dy=c.ty+c.y*c.distance-anchor.y
+        front=math.atan(-dx,dy)
+    end
+    local target=(front-math.rad(pedTurn))%(2*math.pi)
+    if force or math.cos(GetEntityHeading(ped)-target)<.99996 then
+        SetEntityHeading(ped,target)
+    end
+    -- Renew the head target each tick. Keep it at eye level even when
+    -- framing shoes, and rotate it with the ped during a profile view.
+    if headTargetAvailable and camera and anchor and viewPed==ped then
+        local gaze=vector3(anchor.x-3*math.sin(target),anchor.y+3*math.cos(target),anchor.z+frames.face.height)
+        local ok,why=pcall(SetIkTarget,ped,1,0,-1,gaze,0,0,0)
+        if not ok then
+            headTargetAvailable=false
+            SetPedCanHeadIk(ped,false)
+            print('[jdm_creator] Head target unavailable: '..tostring(why))
+        end
+    end
+end
+
 local function clearCamera()
+    freePose()
+    releaseRoom()
+    daylight(true)
+    previewSite,appliedLens=nil,nil
     if not camera then return end
     RenderScriptCams(false, false, 0, true, false, 0)
     if DoesCamExist(camera) then DestroyCam(camera, false) end
@@ -55,16 +144,28 @@ local framePreview
 local function entryLoop()
     while inEntry do
         local ped = PlayerPedId()
-        if opened and ped ~= 0 and DoesEntityExist(ped) then hold(ped); rememberPlayer(ped) end
-        if opened and camera and framePreview then framePreview(true) end
-        if camera and light and brightness > 0 then
-            DrawLightWithRange(light, 255, 245, 237, 5.5, brightness)
-            if fillLight then DrawLightWithRange(fillLight, 218, 232, 255, 4.5, brightness*0.48) end
+        if opened and ped ~= 0 and DoesEntityExist(ped) then hold(ped) end
+        if opened and camera then
+            -- VI:MP freeroam can drop script rendering without deactivating the handle.
+            -- Keep the same transform during outfit loads and renew only while open.
+            RenderScriptCams(true,false,0,true,false,0)
+            if framePreview and not staging then
+                posePreview(ped,false)
+                framePreview(true)
+            end
         end
         Wait(0)
     end
 end
 CreateThread(entryLoop)
+-- Only the editor's local clock is overridden. Refresh the lease between
+-- world sync ticks, and yield immediately when the camera closes.
+CreateThread(function()
+    while true do
+        if opened and camera then daylight() end
+        Wait(2000)
+    end
+end)
 
 local function leaveVehicle(ped)
     if not IsPedInAnyVehicle(ped, false, false, false) then return true end
@@ -77,6 +178,52 @@ local function leaveVehicle(ped)
     return not IsPedInAnyVehicle(ped, false, false, false)
 end
 
+-- Test world geometry and props, excluding the player. A pending or invalid
+-- result is never treated as clear. Limit the search to the initial preview.
+local function studioProbe(ped,a,b,radius)
+    local handle=StartShapeTestCapsule(a,b,radius,17,ped,7)
+    if not handle or handle==0 then return nil end
+    for tick=1,6 do
+        Wait(0)
+        local state,hit,pos,normal=GetShapeTestResult(handle,Citizen.PointerValueInt(),
+            Citizen.PointerValueVector(),Citizen.PointerValueVector(),Citizen.PointerValueInt(),false)
+        if state==2 then return hit~=0,pos,normal end
+        if state~=1 then break end
+    end
+end
+
+local function findStudioSpot(ped,site,id)
+    if not StartShapeTestCapsule or not GetShapeTestResult or not Citizen or not Citizen.PointerValueVector then
+        return nil,'probe unavailable'
+    end
+    local deadline=GetGameTimer()+2200
+    for _,offset in ipairs({{0,0},{-2,0},{2,0},{0,-2},{0,2},{-2,-2},{2,2},{2,-2},{-2,2}}) do
+        local x,y,z=site.x+offset[1],site.y+offset[2],site.z
+        local function point(h)return vector3(x,y,z+h)end
+        if GetGameTimer()>deadline then break end
+        local floor,contact,normal=studioProbe(ped,point(-.42),point(-1.55),.04)
+        if floor and normal.z>.88 and math.abs(contact.z+.99-z)<.36 then
+            z=contact.z+.99
+            if GetInteriorAtCoords(point(0))==id and studioProbe(ped,point(-.51),point(.54),.43)==false then
+                for _,turn in ipairs({0,180,90,270})do
+                    local heading=(site.heading+math.rad(turn))%(2*math.pi)
+                    local a=heading
+                    local dx,dy=-math.sin(a),math.cos(a)
+                    -- Cover the long roster shot, offset editor lens and low footwear view.
+                    local function clear(distance,side,h)
+                        local endPoint=vector3(x+dx*distance+dy*side,y+dy*distance-dx*side,z+h)
+                        return studioProbe(ped,point(h),endPoint,.15)==false
+                    end
+                    if clear(5.4,1.15,0) and clear(4,1.75,.2) and clear(1.7,.6,-.67) then
+                        return {x=x,y=y,z=z,heading=heading,interior=true,label=site.label}
+                    end
+                end
+            end
+        end
+    end
+    return nil,'no clear position'
+end
+
 local function place(ped, destination)
     local x, y = destination.x, destination.y
     local hint = destination.z or 35.0
@@ -86,12 +233,47 @@ local function place(ped, destination)
     local deadline = GetGameTimer() + 6500
     if destination.interior then
         SetEntityHeading(ped,destination.heading)
+        local entityId,coordId,collision,ready
+        local stableCollision=0
         repeat
             RequestCollisionAtCoord(at)
             Wait(100)
-            if HasCollisionLoadedAroundEntity(ped) then ClearFocus() return true end
+            entityId=GetInteriorFromEntity(ped)
+            coordId=GetInteriorAtCoords(at)
+            local id=entityId and entityId~=0 and IsValidInterior(entityId) and entityId or coordId
+            collision=HasCollisionLoadedAroundEntity(ped)
+            if id and id~=0 and IsValidInterior(id) then
+                stableCollision=0
+                if pinnedRoom~=id then
+                    releaseRoom()
+                    PinInteriorInMemory(id)
+                    pinnedRoom=id
+                end
+                ready=IsInteriorReady(id)
+                if collision and ready then break end
+            else
+                -- Some walkable locations have collision but no interior ID.
+                stableCollision=collision and (stableCollision+1) or 0
+                ready=destination.fixed and stableCollision>=10 or false
+                if ready then break end
+            end
         until GetGameTimer() >= deadline
         ClearFocus()
+        print(('[jdm_creator] Room %s entity=%s coords=%s collision=%s ready=%s'):format(
+            destination.label or 'custom',tostring(entityId),tostring(coordId),tostring(collision),tostring(ready)))
+        if collision and ready then
+            if not destination.scout then return true end
+            local ok,spot,reason=pcall(findStudioSpot,ped,destination,pinnedRoom)
+            if ok and spot then
+                SetEntityCoordsNoOffset(ped,vector3(spot.x,spot.y,spot.z),false,false,false,-1.0)
+                SetEntityHeading(ped,spot.heading)
+                print(('[jdm_creator] Studio %s at %.2f %.2f %.2f heading %.0f'):format(
+                    spot.label,spot.x,spot.y,spot.z,spot.heading))
+                return true,spot
+            end
+            print('[jdm_creator] Studio '..destination.label..' skipped, '..tostring(ok and reason or spot))
+        end
+        releaseRoom()
         return false
     end
     repeat
@@ -241,7 +423,71 @@ local function writePiece(ped,model,hash,variant,remove)
     return false,'busy'
 end
 
-local function dressPieces(ped,preset,wear)
+-- beta.6 / #240. Keep slot, hash and variant together, including the exact
+-- style of model-supplied garments. Never use a saved hash to invent an item.
+local function styleKey(slot,hash)
+    return ('s%08X%08X'):format(slot,hash)
+end
+local function variantFor(styles,slot,hash)
+    local value=type(styles)=='table' and styles[styleKey(slot,hash)]
+    if type(value)=='string' and #value==8 and value:match('^%x+$') then return tonumber(value,16) end
+end
+local function readStyles(parts)
+    local saved={}
+    for slot,part in pairs(parts) do
+        if part then saved[styleKey(slot,part.hash)]=('%08X'):format(part.variant or 0) end
+    end
+    return next(saved) and saved or nil
+end
+local function restoreStyles(ped,model,styles,parts)
+    -- SetPlayerOutfit replaces everything. Only replay when the list is
+    -- complete and matches the same model's verified slot and item set.
+    if type(styles)~='table' or not SetPlayerOutfit or not SetGameMouseBlocked or
+        not GetPedBodyControls or next(omitted) or outstanding then return parts end
+    local hashes,variants,prior,wanted={},{},{},{}
+    local count,changed=0,false
+    for _ in pairs(styles) do count=count+1 end
+    local worn=GetPlayerOutfit() or {}
+    if count==0 or count>64 or #worn~=count then return parts end
+    for i,item in ipairs(worn) do
+        local slot=slotOf(item.hash)
+        local v=variantFor(styles,slot,item.hash)
+        if not v or slot==0 or wanted[slot] or not matches(parts[slot],item) then return parts end
+        if pack(v)~=pack(item.variant or 0) then
+            if anatomy[slot] or not JDMEntry.removalSlot(('off:%08X'):format(slot)) then return parts end
+            changed=true
+        end
+        hashes[i],variants[i],prior[i]=item.hash,v,item.variant or 0
+        wanted[slot]={hash=item.hash,variant=v}
+    end
+    for slot in pairs(anatomy) do if not wanted[slot] then return parts end end
+    for slot in pairs(parts) do if not wanted[slot] then return parts end end
+    local function current() return ped==PlayerPedId() and model==GetEntityModel(ped) end
+    if not changed or not current() then return parts end
+    local function apply(values,expected)
+        if not current() or not SetPlayerOutfit(hashes,values) then return nil,'refused' end
+        local untilTime=GetGameTimer()+10000
+        local stable
+        repeat
+            Wait(150)
+            if not current() then return nil,'changed' end
+            local snapshot=captureSlots()
+            local valid=true
+            for slot,part in pairs(expected) do if not matches(snapshot[slot],part) then valid=false break end end
+            for slot in pairs(snapshot) do if not expected[slot] then valid=false break end end
+            if valid then
+                stable=stable or GetGameTimer()
+                if GetGameTimer()-stable>=1100 then return snapshot end
+            else stable=nil end
+        until GetGameTimer()>=untilTime
+    end
+    local result,why=apply(variants,wanted)
+    if result then return result end
+    if why=='refused' then return parts,'The game declined the saved styles. Using current colours.' end
+    if current() and apply(prior,parts) then return parts,'Saved styles did not settle. Restored previous colours.' end
+    return nil,'Could not verify outfit styles. Reload the preview.'
+end
+local function dressPieces(ped,preset,wear,styles)
     wear=wear or {}
     local model=tonumber(preset.model)
     if owner~=ped or ownerModel~=model then
@@ -312,7 +558,7 @@ local function dressPieces(ped,preset,wear)
                 for slot in pairs(anatomy) do
                     if not matches(parts[slot],bodyBaseline[slot]) then return false end
                 end
-                return parts[to]==nil and matches(parts[from],{hash=oldTop.added,variant=0x44E21C90})
+                return parts[to]==nil and matches(parts[from],{hash=oldTop.added,variant=oldTop.variant or 0x44E21C90})
             end
             if not owns(worn) or (omitted[to] and (baseline.category~=to or not matches(omitted[to],baseline.part))) then
                 return false,'Top changed outside the preview. Switch presets before retrying.',true
@@ -345,7 +591,9 @@ local function dressPieces(ped,preset,wear)
         if originals[name] and originals[name].category~=category and not switching then
             return false,'Reset the previous piece before switching clothing types.',true
         end
-        if not add(category,{hash=hash,variant=0x44E21C90},name,false) then
+        local v=variantFor(styles,category,hash)
+        if not v and worn[category] and worn[category].hash==hash then v=worn[category].variant end
+        if not add(category,{hash=hash,variant=v or 0x44E21C90},name,false) then
             return false,'These pieces use the same game slot. Remove one in Wearing first.',true
         end
     end
@@ -357,7 +605,7 @@ local function dressPieces(ped,preset,wear)
         if worn[edit.category]==false or (edit.reset and not worn[edit.category] and not (swap and edit.name=='top')) then return false,'Original slot unavailable. Switch presets.',true end
     end
     -- Replay saved layers from inside out, with removals in reverse order.
-    local order={top=1,Shirts=2,Sweatshirts=3,Hoodies=4,Vests=5,outer=6}
+    local order={top=1,Shirts=2,Sweatshirts=3,Hoodies=4,Vests=5,outer=6,Hair=8,['Hair colour']=9}
     table.sort(plan,function(a,b)
         if swap and (a.name=='top' or b.name=='top') then return b.name=='top' and a.name~='top' end
         if a.reset~=b.reset then return a.reset end
@@ -433,17 +681,10 @@ local function dressPieces(ped,preset,wear)
             local piece=target.empty and before[category] or target
             if target.empty and (not piece or piece.hash~=originals[edit.name].added) then break end
             if inEntry then SendNUIMessage({type='jdmWearProgress',index=i,total=#plan,slot=edit.name}) end
-            local deadline=GetGameTimer()+5000
-            local ok,why
-            repeat
-                ok,why=applyItem(piece.hash,piece.variant,target.empty==true)
-                if ok or why~='busy' then break end
-                Wait(0)
-                if not current() then return false,'Character changed during the outfit update.' end
-            until GetGameTimer()>deadline
+            local ok,why=writePiece(ped,model,piece.hash,piece.variant,target.empty==true)
             if not ok then break end
             originals[edit.name]=originals[edit.name] or {category=category,part=before[category] or {empty=true}}
-            if not edit.reset then originals[edit.name].added=target.hash end
+            if not edit.reset then originals[edit.name].added,originals[edit.name].variant=target.hash,target.variant end
             sent[category]=target
         end
         if next(sent) then
@@ -507,13 +748,13 @@ local function dressPieces(ped,preset,wear)
         end
         local ok,why=writePiece(ped,model,piece.hash,piece.variant,target.empty==true)
         if not ok then
-            local msg=why=='disabled' and 'Enable outfit_edit=1 and outfit_piece=1 in vimp.ini and restart the game.'
+            local msg=why=='disabled' and 'Clothing is disabled. Check outfit_edit, outfit_piece, outfit_body and outfit_sync in vimp.ini.'
                 or 'Cannot change '..edit.name..' ('..tostring(why)..').'
             if i==1 and not next(sent) then return false,msg,true end
             return failed(msg)
         end
         originals[edit.name]=originals[edit.name] or {category=category,part=before[category] or {empty=true}}
-        if not edit.reset and not switching then originals[edit.name].added=target.hash end
+        if not edit.reset and not switching then originals[edit.name].added,originals[edit.name].variant=target.hash,target.variant end
         -- A swap only adds the requested piece. Never strip the other slot manually.
         if swap then
             if switching then before[swap.from]=nil end
@@ -565,9 +806,26 @@ local function dressPieces(ped,preset,wear)
     end
     -- One later read for the whole outfit instead of a long pause after every piece.
     if #plan>0 then
-        Wait(1100)
+        -- A clean single write already waited for the native snapshot. Keep
+        -- the delayed settling pass for swaps, displaced layers and batches.
+        if #plan>1 or swap or next(omitted) or outstanding then Wait(1100) end
         if not current() then return false,'Character changed during the outfit update.' end
-        local final=captureSlots()
+        -- Outfit snapshots refresh asynchronously. Allow two more reads before rejecting any slot.
+        local final
+        local deadline=GetGameTimer()+2300
+        repeat
+            if not current() then return false,'Character changed during verification.' end
+            final=captureSlots()
+            local ready=not swap or final[swap.from]==nil
+            for slot,target in pairs(targets) do
+                if not matches(final[slot],target) then ready=false end
+            end
+            for slot,part in pairs(bodyBaseline) do
+                if not matches(final[slot],part) then ready=false end
+            end
+            if ready then break end
+            Wait(120)
+        until GetGameTimer()>=deadline
         for slot,target in pairs(targets) do
             if not matches(final[slot],target) then return failed('The outfit did not stay on.') end
         end
@@ -576,7 +834,7 @@ local function dressPieces(ped,preset,wear)
             if not matches(final[slot],part) then return failed('The body changed.') end
         end
         if swap and wear.top then
-            originals.top={category=swap.to,added=targets[swap.to].hash,base=baseline,
+            originals.top={category=swap.to,added=targets[swap.to].hash,variant=targets[swap.to].variant,base=baseline,
                 part=baseline.category==swap.to and baseline.part or {empty=true}}
         elseif not oldTop and direct and wear.top and originals.top then
             local top=originals.top
@@ -689,19 +947,34 @@ end
 local nativeLayer={
     [0xB7174333]='Base',[0x3F50F104]='Base',[0x1B3E549C]='Base',
     [0xB82D0DBA]='Outer',[0x70D4BE6A]='Outer',[0x690FFEE0]='Outer',
-    [0xE06D30CE]='Outer',[0x485EE834]='Outer',[0xAC641C9A]='Outer'
+    [0xE06D30CE]='Outer',[0x485EE834]='Outer',[0xAC641C9A]='Outer',
+    [0xD7C6BADD]='Footwear',[0x777EC6EF]='Footwear',
+    [0xD49A5421]='Eyewear',[0xAA762282]='Eyewear'
 }
-local function prepareLayers(ped,model,pieces,off)
+-- Learn additional category pairs only from an actual switch within one
+-- catalogue key. Never take off an unknown slot or merge unrelated keys.
+local alternatives={}
+local function prepareLayers(ped,model,pieces,off,preset)
     local desired={}
     for name,id in pairs(pieces) do
         local hash=type(id)=='string' and tonumber(id,16)
         local item=hash and byHash[hash]
-        if item and item.layer then
+        if item then
             local slot=slotOf(hash)
-            if slot==0 or anatomy[slot] or item.slot~=name or desired[item.layer] then
+            local layer=item.layer or nativeLayer[slot] or alternatives[slot]
+            if item.slot~=name or (item.sex~=0 and item.sex~=(preset.group=='Men' and 1 or 2)) or slot==0 or anatomy[slot] or (layer and desired[layer]) then
                 return false,'Choose one valid garment per layer.'
             end
-            desired[item.layer]=slot
+            local old=originals[name]
+            if direct and not item.layer and old and old.category~=slot and not nativeLayer[slot] and
+                not nativeLayer[old.category] and JDMEntry.removalSlot(layerKey(slot)) and JDMEntry.removalSlot(layerKey(old.category))
+                and (not layer or layer==name) and (not alternatives[old.category] or alternatives[old.category]==name) then
+                alternatives[old.category],alternatives[slot]=name,name
+                layer=name
+            end
+            if layer then desired[layer]=slot end
+        else
+            return false,'Unknown wardrobe piece.'
         end
     end
     if not next(desired) or not direct then return true,nil,false end
@@ -709,7 +982,10 @@ local function prepareLayers(ped,model,pieces,off)
     local samePed=owner==ped and ownerModel==model
     local snapshot=captureSlots()
     local touched=false
-    for slot,layer in pairs(nativeLayer) do
+    local layers={}
+    for slot,layer in pairs(nativeLayer) do layers[slot]=layer end
+    for slot,layer in pairs(alternatives) do layers[slot]=layer end
+    for slot,layer in pairs(layers) do
         local destination=desired[layer]
         -- Only use the displacement path if a verified baseline exists.
         local paired=destination and pairedTop[slot]==destination
@@ -748,10 +1024,10 @@ local function prepareLayers(ped,model,pieces,off)
     return true,nil,touched
 end
 
-local function dress(ped,preset,wear)
+local function dressClothes(ped,preset,wear,styles)
     local model=tonumber(preset.model)
     if owner~=ped or ownerModel~=model then
-        hiddenLayers={}
+        hiddenLayers,alternatives={},{}
         dressPieces(ped,preset,{})
     end
     local pieces,off={},{}
@@ -759,7 +1035,7 @@ local function dress(ped,preset,wear)
         local slot=JDMEntry.removalSlot(key)
         if slot and id=='off' then off[slot]=true else pieces[key]=id end
     end
-    local ready,problem,touched=prepareLayers(ped,model,pieces,off)
+    local ready,problem,touched=prepareLayers(ped,model,pieces,off,preset)
     if not ready then return false,problem end
     -- Selecting a replacement turns its native slot back on.
     local replacements={}
@@ -781,6 +1057,26 @@ local function dress(ped,preset,wear)
                 slot=JDMEntry.removable[('%08X'):format(slot)]})
         end
     end
+    local ok,why,unchanged,conflict=dressPieces(ped,preset,pieces,styles)
+    for slot,replacement in pairs(replacements) do
+        local record=originals[replacement.name]
+        if record and record.category==slot and record.part.empty then
+            record.part=replacement.part
+            if replacement.name=='top' and pairedTop[slot] then
+                record.base={category=slot,part=replacement.part}
+            end
+            hiddenLayers[slot]=nil
+        end
+    end
+    if not ok then
+        if conflict then
+            local layers={Base={},Outer={}}
+            for slot,layer in pairs(nativeLayer) do if layers[layer] then layers[layer][layerKey(slot)]='off' end end
+            return false,why,false,layers
+        end
+        return false,why,unchanged and not touched
+    end
+    -- Reset outgoing pieces before restoring defaults that may evict them.
     local restoring,restored=0,0
     for slot in pairs(hiddenLayers) do if not off[slot] and not replacements[slot] then restoring=restoring+1 end end
     for slot,part in pairs(hiddenLayers) do
@@ -795,25 +1091,6 @@ local function dress(ped,preset,wear)
                 touched=true
             end
         end
-    end
-    local ok,why,unchanged,conflict=dressPieces(ped,preset,pieces)
-    for slot,replacement in pairs(replacements) do
-        local record=originals[replacement.name]
-        if record and record.category==slot and record.part.empty then
-            record.part=replacement.part
-            if replacement.name=='top' and pairedTop[slot] then
-                record.base={category=slot,part=replacement.part}
-            end
-            hiddenLayers[slot]=nil
-        end
-    end
-    if not ok then
-        if conflict then
-            local layers={Base={},Outer={}}
-            for slot,layer in pairs(nativeLayer) do layers[layer][layerKey(slot)]='off' end
-            return false,why,false,layers
-        end
-        return false,why,unchanged and not touched
     end
     if next(off) then
         if not direct then return false,'Removing default layers requires individual clothing support.' end
@@ -842,6 +1119,231 @@ local function dress(ped,preset,wear)
     return true,why
 end
 
+-- NPC hair can be part of the original model, outside the selectable catalogue.
+-- Only these two native categories can ever be replayed from a saved snapshot.
+local hairSlots={{'Hair',hairSlot},{'Hair colour',0x83BC550A}}
+local function hairSnapshot(parts)
+    local result={}
+    for _,pair in ipairs(hairSlots) do
+        local part=parts[pair[2]]
+        if part then result[pair[1]]=('%08X%08X'):format(part.hash,part.variant or 0) end
+    end
+    return next(result) and result or nil
+end
+
+local function dress(ped,preset,wear,savedHair,styles,replay)
+    if not direct or type(GetPlayerOutfit)~='function' then return dressClothes(ped,preset,wear,styles) end
+    local model=tonumber(preset.model)
+    if changedAt then Wait(math.max(0,changedAt+1800-GetGameTimer())) changedAt=nil end
+    local function current() return PlayerPedId()==ped and GetEntityModel(ped)==model end
+    if not current() then return false,'The character changed.' end
+    local before=captureSlots()
+    if next(wear or {}) or savedHair then
+        local deadline=GetGameTimer()+2250
+        repeat
+            local ready=true
+            for slot in pairs(anatomy) do if not before[slot] then ready=false break end end
+            if ready then break end
+            Wait(120)
+            if not current() then return false,'Character changed while loading.' end
+            before=captureSlots()
+        until GetGameTimer()>=deadline
+    end
+    local natural=hairSnapshot(before) or {}
+    for _,pair in ipairs(hairSlots) do
+        local name=pair[1]
+        if owner==ped and ownerModel==model and originals[name] then natural[name]=nil end
+    end
+    local ok,msg,unchanged,conflict=dressClothes(ped,preset,wear,styles)
+    if not ok then return ok,msg,unchanged,conflict end
+    local after=captureSlots()
+    for _,pair in ipairs(hairSlots) do
+        local name,slot=pair[1],pair[2]
+        local encoded=(savedHair or {})[name] or natural[name]
+        if not (wear and wear[name]) and type(encoded)=='string' and #encoded==16 and encoded:match('^%x+$')
+            and after[slot]~=false and after[hatSlot]==nil and after[0x119F1244]==nil then
+            local wanted={hash=tonumber(encoded:sub(1,8),16),variant=tonumber(encoded:sub(9),16)}
+            if (not after[slot] or (savedHair and savedHair[name])) and not matches(after[slot],wanted) and slotOf(wanted.hash)==slot then
+                -- Wait for a second snapshot before repairing a dropped default.
+                if not after[slot] then Wait(1100) after=captureSlots() end
+                if not current() then return false,'Character changed during hair restore.' end
+                if not matches(after[slot],wanted) and after[slot]~=false and after[hatSlot]==nil and after[0x119F1244]==nil then
+                    for key in pairs(anatomy) do
+                        if not after[key] or not matches(after[key],before[key]) then return false,'Cannot verify the body for hair restore.' end
+                    end
+                    local previous=after
+                    if not writePiece(ped,model,wanted.hash,wanted.variant,false) then return false,'Hair restore was refused.' end
+                    local deadline=GetGameTimer()+10000
+                    repeat
+                        Wait(120)
+                        if not current() then return false,'Character changed during hair restore.' end
+                        after=captureSlots()
+                        local blocked,other=differences(previous,after,slot,{})
+                        if matches(after[slot],wanted) and #blocked==0 and #other==0 then break end
+                    until GetGameTimer()>=deadline
+                    local blocked,other=differences(previous,after,slot,{})
+                    if not matches(after[slot],wanted) or #blocked>0 or #other>0 then return false,'Could not verify hair and outfit together.' end
+                    omitted[slot]=nil
+                end
+            end
+        end
+    end
+    if replay then
+        local result,warning=restoreStyles(ped,model,styles,after)
+        if not result then return false,warning end
+        after,msg=result,warning or msg
+    end
+    return true,msg,nil,nil,hairSnapshot(after),readStyles(after)
+end
+
+-- Only copy a style read from a local story ped. Combat-style hashes for
+-- AI behaviour do not identify a player's unarmed animation set.
+local brawl={
+    refs={Men={name='Jason',model='0xFBF1DAE41545B75D'},Women={name='Lucia',model='0x6B13B6B43F959856'}},
+    styles={},voices={},unstable={},speech={},attempted={},serial=0
+}
+function brawl.reference(model)
+    for group,ref in pairs(brawl.refs) do
+        if model==tonumber(ref.model) then return group end
+    end
+end
+function brawl.read(ped)
+    local hash=GetPedBrawlingStyle(ped)
+    if math.type(hash)=='integer' then return hash & 0xffffffff end
+end
+
+-- VI:MP beta.7 registers SET_AMBIENT_VOICE_NAME as an unnamed (ped, int) native.
+function brawl.voice(ped)
+    if not GetAmbientVoiceNameHash or not N_0x86d46eae7127a875 then return end
+    local ok,value=pcall(GetAmbientVoiceNameHash,ped)
+    if ok and math.type(value)=='integer' then return value & 0xffffffff end
+end
+
+function brawl.speechState(ped)
+    local function read(fn)
+        if not fn then return end
+        local ok,v=pcall(fn,ped)
+        if ok then return v end
+    end
+    return {ambient=read(IsAmbientSpeechDisabled),scripted=read(N_0xd7f9c3f341479e19),
+        personality=read(GetPedInteractionPersonality)}
+end
+
+function brawl.syncSpeech(ped,group,retry)
+    local ref=brawl.speech[group]
+    if not ref then return end
+    local state=brawl.speechState(ped)
+    if not retry then
+        print(('[jdm_creator] Speech %s disabled ambient=%s scripted=%s personality=%s reference=%s'):format(
+            group,tostring(state.ambient),tostring(state.scripted),tostring(state.personality),tostring(ref.personality)))
+        return
+    end
+    if ref.ambient==false and state.ambient==true and StopPedSpeaking then pcall(StopPedSpeaking,ped,false) end
+    if ref.scripted==false and state.scripted==true and SetIsScriptedSpeechDisabled then
+        pcall(SetIsScriptedSpeechDisabled,ped,false)
+    end
+    local id=ref.personality
+    if math.type(id)=='integer' and id~=0 and id~=-1 and id~=0xffffffff and state.personality
+        and state.personality~=id and SetPedInteractionPersonality then
+        pcall(SetPedInteractionPersonality,ped,id)
+    end
+end
+
+function brawl.capture(ped)
+    if not GetPedBrawlingStyle or not SetPedBrawlingStyle or ped==0 or not DoesEntityExist(ped) then return end
+    local group=brawl.reference(GetEntityModel(ped))
+    if not group then return end
+    if not brawl.speech[group] then brawl.speech[group]=brawl.speechState(ped) end
+    if not brawl.voices[group] and not brawl.unstable[group] then
+        local voice=brawl.voice(ped)
+        if voice and voice~=0 and voice~=0xffffffff then
+            -- Some clients return a different value even with no intervening write.
+            -- Never pass a transient value to the setter.
+            if brawl.voice(ped)~=voice or brawl.voice(ped)~=voice then
+                brawl.unstable[group]=true
+                print('[jdm_creator] Voice unstable on '..brawl.refs[group].name..', keeping NPC voice')
+            else
+                brawl.voices[group]=voice
+                print(('[jdm_creator] Voice captured %s %08X'):format(brawl.refs[group].name,voice))
+            end
+        end
+    end
+    if brawl.styles[group] then return end
+    local ok,hash=pcall(brawl.read,ped)
+    if not ok or not hash or hash==0 or hash==0xffffffff or hash==0x802C604D then return end
+    brawl.styles[group]=hash
+    print(('[jdm_creator] Brawl captured %s %08X'):format(brawl.refs[group].name,hash))
+end
+
+function brawl.apply()
+    brawl.serial=brawl.serial+1
+    local serial=brawl.serial
+    local ped=PlayerPedId()
+    if inEntry or not currentLook or ped==0 or not DoesEntityExist(ped) then return end
+    local preset=JDMEntry.find(JDMEntry.presets,currentLook.jdm_ped)
+    local model=GetEntityModel(ped)
+    if not preset or model~=tonumber(preset.model) or brawl.reference(model) or not IsPedHuman(ped) then return end
+    local group=IsPedMale(ped) and 'Men' or 'Women'
+    if group~=preset.group then
+        print('[jdm_creator] Brawl skipped, model disagrees with catalogue group for '..preset.id)
+        return
+    end
+    local name=brawl.refs[group].name
+    local hash=brawl.styles[group]
+    local voice=brawl.voices[group]
+    if not voice then print('[jdm_creator] Voice unavailable for '..name) end
+    if not hash and not voice then
+        print('[jdm_creator] Brawl skipped, no matching style for '..group)
+        return
+    end
+    local function check(retry)
+        if serial~=brawl.serial or inEntry or PlayerPedId()~=ped or not DoesEntityExist(ped)
+            or GetEntityModel(ped)~=model or IsEntityDead(ped) or IsPedMale(ped)~=(group=='Men') then return end
+        brawl.syncSpeech(ped,group,retry)
+        if voice then
+            local actual=brawl.voice(ped)
+            if retry and actual and actual~=voice and brawl.voice(ped)~=actual then
+                brawl.voices[group],brawl.unstable[group],voice=nil,true,nil
+                print('[jdm_creator] Voice unstable on NPC, keeping default voice')
+            elseif retry and actual and actual~=voice then
+                local ok,err=pcall(N_0x86d46eae7127a875,ped,voice)
+                if not ok then print('[jdm_creator] Voice setter failed',err)
+                else
+                    print(('[jdm_creator] Voice %s before=%08X immediate=%s expected=%08X'):format(
+                        name,actual,("%08X"):format(brawl.voice(ped) or 0),voice))
+                end
+            elseif not retry then
+                print(('[jdm_creator] Voice %s %08X on %s, readback %s'):format(
+                    name,voice,preset.id,actual and ('%08X'):format(actual) or 'unavailable'))
+            end
+        end
+        if not hash then return end
+        local value=brawl.read(ped)
+        if value~=hash and retry then
+            SetPedBrawlingStyle(ped,hash)
+            value=brawl.read(ped)
+        end
+        if not retry then
+            print(('[jdm_creator] Brawl %s %08X on %s, readback %s'):format(
+                name,hash,preset.id,value and ('%08X'):format(value) or 'unavailable'))
+        end
+    end
+    check(true)
+    SetTimeout(500,function()
+        local ok,err=pcall(check,true)
+        if not ok then print('[jdm_creator] Brawl retry failed',err) end
+    end)
+    SetTimeout(1200,function()
+        local ok,err=pcall(check,false)
+        if not ok then print('[jdm_creator] Brawl verification failed',err) end
+    end)
+end
+
+function brawl.refresh()
+    local ok,err=pcall(brawl.apply)
+    if not ok then print('[jdm_creator] Brawl unavailable',err) end
+end
+
 local function applyPed(preset)
     local ped = PlayerPedId()
     local deadline = GetGameTimer() + 7500
@@ -850,8 +1352,8 @@ local function applyPed(preset)
         ped = PlayerPedId()
     end
     if ped == 0 or not DoesEntityExist(ped) then return nil, 'The game world is still loading. Try again.' end
-    if inEntry then rememberPlayer(ped) end
     if inEntry and not leaveVehicle(ped) then return nil, 'The game could not move you out of the vehicle. Try again.' end
+    brawl.capture(ped)
     if not IsModelAPed(preset.model) then return nil, 'This preset is unavailable in your game build.' end
     local model = tonumber(preset.model)
     if GetEntityModel(ped) ~= model then
@@ -872,41 +1374,243 @@ local function applyPed(preset)
         changedAt=GetGameTimer()
     end
     if inEntry then hold(ped) end
+    if pedMenu and pedMenu.ped~=ped then
+        pedMenu.ped=ped
+        SetEntityCoordsNoOffset(ped,pedMenu.position,false,false,false,-1.0)
+        SetEntityHeading(ped,pedMenu.heading)
+    end
     return ped
+end
+
+-- Only sample during a covered, private preview. Never replace a live
+-- player's model for a lookup during /pedmenu, respawn or a clothing edit.
+function brawl.prepare(preset)
+    local group=preset.group
+    local ref=brawl.refs[group]
+    if not ref or brawl.styles[group] or brawl.attempted[group] or not inEntry or pedMenu
+        or not GetPedBrawlingStyle or not SetPedBrawlingStyle or not SetPlayerModel then return end
+    local old=PlayerPedId()
+    if old==0 or not DoesEntityExist(old) or IsEntityDead(old) or IsPedInAnyVehicle(old,false,false,false)
+        or not IsModelAPed(preset.model) then return end
+    brawl.capture(old)
+    if brawl.styles[group] then return end
+    brawl.attempted[group]=true
+    local source=applyPed(ref)
+    if source then
+        for attempt=1,5 do
+            if PlayerPedId()~=source or not DoesEntityExist(source) then break end
+            brawl.capture(source)
+            if brawl.styles[group] and (brawl.voices[group] or brawl.unstable[group] or not GetAmbientVoiceNameHash
+                or not N_0x86d46eae7127a875) then break end
+            Wait(50)
+        end
+    end
+    if not brawl.styles[group] then
+        print('[jdm_creator] Brawl '..ref.name..' reference unavailable, leaving NPC style unchanged')
+    end
+end
+
+local calibration, lastFrame, horizontalScale
+local lostFrames=0
+local pendingPose, poseFrames = nil, 0
+local function screenPoint(x,y,z)
+    if not Citizen or not Citizen.PointerValueFloat or not Citizen.InvokeNative then return end
+    local ok,on,sx,sy=pcall(Citizen.InvokeNative,0x3374F13934AF2850,
+        vector3(x,y,z),Citizen.PointerValueFloat(),Citizen.PointerValueFloat())
+    if ok and on and type(sx)=='number' and type(sy)=='number' and sx>0 and sx<1 and sy>0 and sy<1 then
+        return sx,sy
+    end
+end
+
+-- Sample the rendered camera after the engine has accepted the new pose.
+-- Measure both axes so letterboxing and the client's FOV convention are covered.
+local function lensMatches(c)
+    if not GetFinalRenderedCamCoord then return nil end
+    local lens=GetFinalRenderedCamCoord()
+    if not lens then return nil end
+    return math.abs(lens.x-c.tx-c.x*c.distance)+math.abs(lens.y-c.ty-c.y*c.distance)
+        +math.abs(lens.z-c.tz)<.12
+end
+local function refineView(ped)
+    local c=calibration
+    if not c then return end
+    c.wait=c.wait-1
+    if c.wait>0 then return end
+    c.wait=2
+    c.tries=c.tries-1
+    if c.tries<=0 then
+        calibration=nil
+        if c.fallback and not c.corrected then
+            local p=c.fallback
+            c.tx,c.ty=p.x,p.y
+            SetCamCoord(camera,vector3(p.x+c.x*c.distance,p.y+c.y*c.distance,c.tz),false)
+            PointCamAtCoord(camera,vector3(p.x,p.y,c.tz))
+            posePreview(ped,false)
+        end
+        print(('[jdm_creator] Camera %s projection unavailable, target %.3f %.3f, lens %s'):format(
+            framing,centreX,centreY,tostring(lensMatches(c))))
+        return
+    end
+    if lensMatches(c)==false then return end
+    local at=GetEntityCoords(ped,false)
+    local z=at.z+frames[framing].height
+    local sx,sy=screenPoint(at.x,at.y,z)
+    if not sx then return end
+    if math.abs(sx-centreX)<.009 and math.abs(sy-centreY)<.012 then
+        calibration=nil
+        if c.report then
+            print(('[jdm_creator] Camera %s target %.3f %.3f measured %.3f %.3f'):format(
+                framing,centreX,centreY,sx,sy))
+        end
+        return
+    end
+    if c.corrected then return end
+    -- Reject a stale projection from the previous view before translating.
+    local ax,ay=screenPoint(c.tx,c.ty,c.tz)
+    if not ax or math.abs(ax-.5)>.025 or math.abs(ay-.5)>.025 then return end
+    local step=c.distance*.06
+    local side=screenPoint(at.x+c.y*step,at.y-c.x*step,z)
+    local _,up=screenPoint(at.x,at.y,z+step)
+    if not side or not up or math.abs(side-sx)<.008 or math.abs(up-sy)<.012 then return end
+    local scale=-step/((side-sx)*c.distance*c.span*aspect)
+    if math.abs(scale)>.45 and math.abs(scale)<2 then horizontalScale=scale end
+    local dx=(sx-centreX)*step/(side-sx)
+    local dz=(sy-centreY)*step/(up-sy)
+    if math.abs(dx)>c.distance*1.4 or math.abs(dz)>c.distance*.7 then return end
+    -- Never feed the previous rendered frame back into a second correction.
+    c.corrected,c.wait=true,3
+    c.tx,c.ty,c.tz=c.tx+c.y*dx,c.ty-c.x*dx,c.tz+dz
+    SetCamCoord(camera,vector3(c.tx+c.x*c.distance,c.ty+c.y*c.distance,c.tz),false)
+    PointCamAtCoord(camera,vector3(c.tx,c.ty,c.tz))
+    posePreview(ped,false)
 end
 
 framePreview=function(refresh)
     local ped = PlayerPedId()
     if ped == 0 or not DoesEntityExist(ped) then return false end
-    if not camera or not DoesCamExist(camera) then
-        refresh=false
-        local created = CreateCamera('DEFAULT_SCRIPTED_CAMERA', false)
-        if not created or created == 0 or not DoesCamExist(created) then return false end
-        camera = created
+    local newCamera=not camera or not DoesCamExist(camera)
+    if newCamera then refresh=false end
+    local at=GetEntityCoords(ped,false)
+    -- Keep the lens facing the original pose across turns and model swaps.
+    local forward=viewForward
+    if not forward and (pedMenu or previewSite) then
+        local angle=(pedMenu or previewSite).heading
+        forward={x=-math.sin(angle),y=math.cos(angle)}
     end
-    if refresh and viewForward and viewPed==ped and IsCamActive(camera) then
-        RenderScriptCams(true,false,0,true,false,0)
-        return true
+    if not forward then
+        local v=GetEntityForwardVector(ped)
+        local length=math.sqrt(v.x^2+v.y^2)
+        if length<.001 then
+            local heading=GetEntityHeading(ped)
+            forward={x=-math.sin(heading),y=math.cos(heading)}
+        else
+            forward={x=v.x/length,y=v.y/length}
+        end
     end
-    if not viewForward or viewPed~=ped then
-        viewForward,viewPed=GetEntityForwardVector(ped),ped
+    local samePed=not newCamera and viewPed==ped and viewForward and anchor
+    if not samePed then
+        lostFrames,poseFrames,pendingPose=0,0,nil
+    elseif refresh then
+        local matches=lensMatches(appliedLens)
+        if matches==false or (matches==nil and (not IsCamActive(camera) or (IsCamRendering and not IsCamRendering(camera)))) then
+            lostFrames=lostFrames+1
+            if lostFrames==5 or lostFrames==20 then
+                local c=appliedLens
+                SetCamCoord(camera,vector3(c.tx+c.x*c.distance,c.ty+c.y*c.distance,c.tz),false)
+                PointCamAtCoord(camera,vector3(c.tx,c.ty,c.tz))
+                SetCamActive(camera,true)
+                RenderScriptCams(true,false,0,true,false,0)
+            elseif lostFrames==45 then
+                print(('[jdm_creator] Camera %s lost rendered view, active %s'):format(framing,tostring(IsCamActive(camera))))
+                SendNUIMessage({type='creatorHint',message='Preview camera lost. Select Reset view to reconnect.'})
+            end
+            return true
+        end
+        lostFrames=0
     end
-    local at, forward = GetEntityCoords(ped, false),viewForward
-    local angle = math.rad(orbit)
-    local x = forward.x * math.cos(angle) - forward.y * math.sin(angle)
-    local y = forward.x * math.sin(angle) + forward.y * math.cos(angle)
+    -- Only follow a new pose once it settles. Idle animation and a one-frame
+    -- heading reversal must not move the camera around a frozen character.
+    if samePed then
+        local moved=math.abs(at.x-anchor.x)+math.abs(at.y-anchor.y)+math.abs(at.z-anchor.z)>.075
+        if moved then
+            if not pendingPose or math.abs(at.x-pendingPose.x)+math.abs(at.y-pendingPose.y)+math.abs(at.z-pendingPose.z)>.05 then
+                pendingPose=at
+                poseFrames=0
+            end
+            if refresh then poseFrames=poseFrames+1 end
+        else
+            pendingPose,poseFrames=nil,0
+        end
+        if poseFrames<6 then
+            local f=lastFrame
+            if refresh or (f and f.zoom==zoom and f.frame==framing
+                and math.abs(f.x-centreX)<.001 and math.abs(f.y-centreY)<.001
+                and f.aspect==aspect and f.h==freeHeight and f.w==freeWidth) then
+                if refresh and not pendingPose then refineView(ped) end
+                return true
+            end
+            at,forward=anchor,viewForward
+        else
+            pendingPose,poseFrames=nil,0
+        end
+    end
+    local changedView=not samePed or not lastFrame or lastFrame.frame~=framing
+    anchor,viewPed,viewForward=at,ped,forward
+    lastFrame={zoom=zoom,frame=framing,x=centreX,y=centreY,aspect=aspect,h=freeHeight,w=freeWidth}
+    local x,y=forward.x,forward.y
     local frame = frames[framing]
-    local distance, height = frame.distance / zoom, frame.height
-    light = vector3(at.x + x*1.45 - y*0.35, at.y + y*1.45 + x*0.35, at.z+1.1)
-    fillLight = vector3(at.x+x*0.9+y*0.85, at.y+y*0.9-x*0.85, at.z+height-0.15)
-    SetCamCoord(camera, at.x + x * distance, at.y + y * distance, at.z + height + 0.05, false)
-    SetCamFov(camera, 42.0)
-    local shift = distance * 0.235
-    PointCamAtCoord(camera, at.x + y * shift, at.y - x * shift, at.z + height)
-    if not refresh or not IsCamActive(camera) then
-        SetCamActive(camera, true)
+    -- Translate lens and aim together along the camera's right/up axes.
+    -- This keeps the ped upright at the same projected centre during rotation.
+    local fov=42.0
+    local span=2*math.tan(math.rad(fov/2))
+    local base=frame.distance*(2*math.tan(math.rad(21)))/span
+    local distance=math.max(base,base*0.83/freeHeight,
+        (framing=='face' and 0.42 or 0.9)/(span*freeWidth*aspect))/zoom
+    -- The roster's shorter viewport used to push the lens through the studio wall.
+    -- Keep the projected height by changing FOV instead of backing out of the room.
+    if previewSite and previewSite.fixed and not pedMenu and distance>2.55 then
+        local height=distance*span
+        distance=2.55
+        fov=math.min(78,math.deg(2*math.atan(height/(2*distance))))
+        span=2*math.tan(math.rad(fov/2))
     end
-    RenderScriptCams(true, false, 0, true, false, 0)
+    -- In the two covered views, measure the actual screen axes from a
+    -- centred lens first. Later views reuse the measured horizontal scale.
+    local measure=not samePed and not pedMenu and Citizen and Citizen.PointerValueFloat
+    local shift=(centreX-0.5)*span*distance*aspect
+    if not samePed then horizontalScale=nil end
+    shift=shift*(horizontalScale or 1)
+    local tx,ty=at.x+y*shift,at.y-x*shift
+    local tz=at.z+frame.height+(centreY-0.5)*span*distance
+    calibration={x=x,y=y,span=span,distance=distance,tx=tx,ty=ty,tz=tz,wait=3,tries=15,report=changedView}
+    if measure then
+        -- The predicted offset is the fallback when the projection native is unavailable.
+        calibration.fallback={x=tx,y=ty}
+        tx,ty=at.x,at.y
+        calibration.tx,calibration.ty=tx,ty
+    end
+    local lens=vector3(tx+x*distance,ty+y*distance,tz)
+    if newCamera then
+        local created
+        if CreateCameraWithParams then
+            created=CreateCameraWithParams(0x019286A9,lens,vector3(0,0,math.atan(x,-y)),fov,false,2)
+        end
+        if not created or created==0 or not DoesCamExist(created) then
+            created=CreateCamera('DEFAULT_SCRIPTED_CAMERA',false)
+        end
+        if not created or created==0 or not DoesCamExist(created) then return false end
+        camera=created
+    end
+    appliedLens,lostFrames=calibration,0
+    SetCamCoord(camera,lens,false)
+    SetCamFov(camera,fov)
+    PointCamAtCoord(camera,vector3(tx,ty,tz))
+    posePreview(ped,false)
+    if changedView then
+        SetCamActive(camera, true)
+        RenderScriptCams(true, false, 0, true, false, 0)
+        if newCamera then daylight() end
+    end
     return true
 end
 
@@ -1075,7 +1779,7 @@ RegisterNUICallback('wardrobeNotes', function(data, reply)
         if not preset then return reply({ok=false}) end
         local sex=preset.group=='Men' and 1 or 2
         if item.sex~=0 and item.sex~=sex then return reply({ok=false}) end
-        -- All editor pieces currently use the default variant (0x44E21C90).
+        -- Local fit notes refer to the catalogue colourway, not a private saved outfit.
         key,field=noteKey,sex..':'..id..':0'
         if data.value~='clear' then value={rating=data.value,preset=preset.id} end
     else
@@ -1113,11 +1817,10 @@ RegisterNUICallback('characterInterface', function(data, reply)
     if not inEntry then return reply({ok = true, entered = true}) end
     if not opened and not selectorReady() then return reply({ok=true, waiting=true}) end
     if not catalogueReady() then return reply({ok=true, waiting=true}) end
+    brawl.capture(PlayerPedId())
     focus(true)
-    local ped = PlayerPedId()
-    if ped ~= 0 and DoesEntityExist(ped) then rememberPlayer(ped) end
     bodyReady=probeBody()
-    reply({ok = true, notesEnabled=type(GetResourceKvpString)=='function' and type(SetResourceKvp)=='function', bodyReady=bodyReady, bodyMode=bodyMode, faceLab=JDMEntry.faceLab and bodyReady and bodyMode=='offsets', wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns, originalGroup = original and original.group})
+    reply({ok = true, notesEnabled=type(GetResourceKvpString)=='function' and type(SetResourceKvp)=='function', bodyReady=bodyReady, bodyMode=bodyMode, faceLab=JDMEntry.faceLab and bodyReady and bodyMode=='offsets', wardrobe=wardrobe, wardrobeError=wardrobeError, presets = JDMEntry.presets, spawns = JDMEntry.spawns})
 end)
 
 -- Private lab. Only IDs enumerated on the current local ped are accepted.
@@ -1141,7 +1844,7 @@ local function labRequest(data)
         for _,c in ipairs(controls) do
             if not ids[c.id] then
                 local note=GetResourceKvpString(prefix..c.id)
-                local item={id=c.id,base=c.value,known=known[c.id],note=note or ''}
+                local item={id=c.id,base=c.value,nativeName=c.name,less=c.less,known=known[c.id],note=note or ''}
                 rows[#rows+1]=item
                 ids[c.id]=item
             end
@@ -1176,6 +1879,45 @@ local function labRequest(data)
     return {ok=ok,error=why}
 end
 
+local function finishPedMenu()
+    release()
+    pedMenu=nil
+    focus(false)
+    heldPed=nil
+    brawl.refresh()
+end
+
+RegisterNetEvent('jdm_creator:pedHint',function(message)
+    SendNUIMessage({type='creatorHint',message=message})
+end)
+
+RegisterNetEvent('jdm_creator:pedMenu',function(ticket,id,row,rules)
+    local ped=PlayerPedId()
+    local function reject(message)
+        TriggerServerEvent('jdm_creator:pedCancel',id)
+        SendNUIMessage({type='creatorHint',message=message})
+        print('[jdm_creator] /pedmenu declined. '..message)
+    end
+    if inEntry or not activeTicket or ticket~=activeTicket or not currentLook then
+        return reject('Select a character and finish spawning first.')
+    end
+    -- The completed model state (2) persists after a successful spawn.
+    if pending or staging or restoring or GetPlayerModelChangeState()==1 then
+        return reject('Wait for your appearance to finish loading, then try /pedmenu again.')
+    end
+    if ped==0 or not DoesEntityExist(ped) or IsEntityDead(ped) or IsPedInAnyVehicle(ped,false,false,false) then
+        return reject('Stand on foot with a living character to use /pedmenu.')
+    end
+    pedMenu={id=id,ped=ped,position=GetEntityCoords(ped,false),heading=GetEntityHeading(ped)}
+    inEntry=true
+    hold(ped)
+    focus(true)
+    viewForward,viewPed=nil,nil
+    pedTurn,framing,zoom,brightness=0,'body',1,2.4
+    CreateThread(entryLoop)
+    SendNUIMessage({type='jdmPedMenu',id=id,row=row,rules=rules})
+end)
+
 RegisterNUICallback('characterScene', function(data, reply)
     if not opened or not inEntry or type(data) ~= 'table' or staging then return reply({ok = false}) end
     local action = data.action
@@ -1202,61 +1944,137 @@ RegisterNUICallback('characterScene', function(data, reply)
         return reply({ok=true,report=(changes and ('Other slot differences\n'..changes..'\n\n') or '')..('Model %016X\nSlot      Item      Variant   Label (provisional)\n\nBefore edits\n%s\n\nCurrent\n%s%s'):format(
             model,originalParts or 'No edits captured yet',current,lastAttempt and ('\n\nLast failed read\n'..lastAttempt) or '')})
     end
+    if action=='pedCancel' and pedMenu then
+        staging=true
+        CreateThread(function()
+            local ok,restored=pcall(function()
+                local preset=JDMEntry.find(JDMEntry.presets,currentLook.jdm_ped)
+                if not preset then return false end
+                local ped=applyPed(preset)
+                if not ped then return false end
+                local dressed=dress(ped,preset,currentLook.wear,currentLook.hair or nil,currentLook.styles or nil,true)
+                if bodyReady then shape(ped,currentLook.body or {}) end
+                return dressed
+            end)
+            TriggerServerEvent('jdm_creator:pedCancel',pedMenu.id)
+            staging=false
+            finishPedMenu()
+            if not ok or not restored then SendNUIMessage({type='creatorHint',message='Edits discarded. Reconnect to reload the saved appearance.'}) end
+            reply({ok=true})
+        end)
+        return
+    end
+    if pedMenu and (action=='stage' or action=='close') then return reply({ok=false}) end
     if action == 'close' then
         clearCamera()
         return reply({ok = true})
     end
+    if action=='camera' or action=='preview' then setLayout(data.layout) end
     if action == 'camera' then
         if not camera then return reply({ok = false}) end
-        orbit = (orbit + (data.turn == 'left' and -30 or data.turn == 'right' and 30 or 0)) % 360
-        if data.reset then orbit, zoom, brightness, framing = 0, 1, 2.4, 'body' end
+        pedTurn = (pedTurn + (data.turn == 'left' and -30 or data.turn == 'right' and 30 or 0)) % 360
+        if data.reset then
+            pedTurn,zoom,brightness,framing=0,1,2.4,'body'
+            if lostFrames>=5 then
+                if DoesCamExist(camera) then DestroyCam(camera,false) end
+                camera,viewForward=nil,nil
+            end
+        end
         if frames[data.frame] then framing = data.frame end
         if tonumber(data.zoom) then zoom = math.max(0.7,math.min(1.6,data.zoom)) end
         if tonumber(data.light) then brightness = math.max(0,math.min(10,data.light)) end
-        if tonumber(data.angle) then orbit = data.angle % 360 end
-        return reply({ok = framePreview()})
+        if data.reset or data.light then daylight() end
+        if tonumber(data.angle) then pedTurn = data.angle % 360 end
+        if data.turn or data.angle or data.reset then posePreview(PlayerPedId(),false) end
+        if data.frame then
+            print(('[jdm_creator] Camera request %s, target %.3f %.3f'):format(framing,centreX,centreY))
+        end
+        return reply({ok=framePreview(),frame=framing})
     end
     local preset = JDMEntry.find(JDMEntry.presets, data.preset)
     local destination = action == 'preview' and (JDMEntry.room or JDMEntry.studio) or JDMEntry.find(JDMEntry.spawns, data.destination)
     if not preset or not destination or (action ~= 'preview' and action ~= 'stage') then return reply({ok = false}) end
     if action == 'stage' and type(data.ticket) ~= 'number' then return reply({ok = false}) end
-    local nativeBody = action == 'stage' and data.original == true
-    if nativeBody then
-        if not original or preset.group ~= original.group then return reply({ok=false,error='Original player unavailable for this model.'}) end
-        preset = original
-    end
     staging = true
     placement = nil
     CreateThread(function()
-        local warning,bodyControls
+        local warning,bodyControls,hairProfile,styleProfile
         local ran, success, problem, unchanged, conflict = pcall(function()
             local sameModel=GetEntityModel(PlayerPedId())==tonumber(preset.model)
+            if action=='preview' and (data.reposition or not sameModel) and not pedMenu then
+                local ok,why=pcall(brawl.prepare,preset)
+                if not ok then print('[jdm_creator] Brawl lookup failed',why) end
+                sameModel=GetEntityModel(PlayerPedId())==tonumber(preset.model)
+            end
             local ped, err = applyPed(preset)
             if not ped then return false, err end
-            local dressed,why,blocked,layers=dress(ped,preset,(nativeBody or data.defaultOnly) and {} or data.wear)
+            local dressed,why,blocked,layers,hair,styles=dress(ped,preset,data.wear,
+                data.hair or nil,
+                data.styles or nil,action=='stage' or data.reposition or data.restoreStyles)
+            hairProfile,styleProfile=hair,styles
             if not dressed then return false,why,blocked and sameModel,layers end
             warning=why
             if bodyReady then
                 local accepted
-                accepted,bodyControls=shape(ped,not nativeBody and data.body or {})
+                accepted,bodyControls=shape(ped,data.body or {})
                 if not accepted then warning='Body preview unavailable on this model.' end
             end
-            if (action == 'stage' or not camera or data.reposition) and not place(ped, destination)
-                and not (action=='preview' and destination.interior and place(ped,JDMEntry.studio)) then
-                return false, 'The location is taking too long to load. Try again or choose another.'
+            if action=='stage' then
+                if not place(ped,destination) then
+                    return false,'The location is taking too long to load. Try another spawn.'
+                end
+            elseif not pedMenu then
+                if not camera or data.reposition or not previewSite then
+                    -- Reuse the streamed room when moving from selection into editing.
+                    destination=previewSite or destination
+                    local placed,spot=place(ped,destination)
+                    if not placed and destination.fixed then
+                        return false,'Studio collision or interior not ready. Retry the preview.'
+                    end
+                    if not placed and destination.interior and JDMEntry.alternateRoom and destination~=JDMEntry.alternateRoom then
+                        destination=JDMEntry.alternateRoom
+                        placed,spot=place(ped,destination)
+                    end
+                    if not placed and destination.interior then
+                        destination=JDMEntry.studio
+                        placed,spot=place(ped,destination)
+                        print('[jdm_creator] Preview rooms unavailable, using outdoor studio')
+                    end
+                    if not placed then return false,'The preview location could not load.' end
+                    destination=spot or destination
+                    previewSite=destination
+                end
+                if data.reposition or not sameModel or not camera then
+                    -- A frozen player can still report the previous heading on the
+                    -- placement tick. Commit the studio pose before reading it.
+                    SetEntityHeading(ped,previewSite.heading)
+                    Wait(0)
+                    Wait(0)
+                end
             end
-            if data.reposition then orbit, zoom, brightness,viewForward = 0, 1, 2.4,nil end
+            if data.reposition then pedTurn, zoom, brightness,viewForward = 0, 1, 2.4,nil end
             if frames[data.frame] then framing = data.frame end
+            if data.reposition and camera then daylight() end
             if action == 'preview' then
+                posePreview(ped,true)
                 for attempt=1,12 do
                     if not opened or PlayerPedId()~=ped then break end
-                    if framePreview() then return true end
+                    if framePreview() then
+                        if not pedMenu and data.reposition then
+                            for i=1,12 do
+                                if not calibration or not opened or not camera then break end
+                                Wait(0)
+                                if opened and camera then framePreview(true) end
+                            end
+                        end
+                        return true
+                    end
                     Wait(250)
                 end
                 return false, 'The preview camera could not start. Try again.'
             end
             clearCamera()
-            placement = {ticket = data.ticket, destination = destination, original = nativeBody, defaultOnly=data.defaultOnly}
+            placement = {ticket = data.ticket, destination = destination}
             return true
         end)
         staging = false
@@ -1264,7 +2082,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             print(('[jdm_creator] Character scene failed: %s'):format(success))
             reply({ok = false, error = 'VI:MP could not prepare the character scene.'})
         else
-            reply({ok = success == true, stopRetry=not success and lastAttempt~=nil and not unchanged, warning=warning, layerConflict=conflict, appliedWear=success and action=='preview' and data.wear or nil, bodyControls=bodyControls, unchanged=unchanged, originalGroup = original and original.group, error = not success and problem or nil})
+            reply({ok = success == true, stopRetry=not success and lastAttempt~=nil and not unchanged, warning=warning, hair=hairProfile, styles=styleProfile, layerConflict=conflict, appliedWear=success and action=='preview' and data.wear or nil, bodyControls=bodyControls, unchanged=unchanged, error = not success and problem or nil})
         end
     end)
 end)
@@ -1273,6 +2091,7 @@ RegisterNUICallback('characterRequest', function(data, reply)
     if not opened or type(data) ~= 'table' or pending then
         return reply({ok = false, error = 'A character request is already in progress.'})
     end
+    if pedMenu and (data.action~='pedSave' or data.menu~=pedMenu.id) then return reply({ok=false,error='Finish or cancel this edit.'}) end
     if data.action == 'enter' and (not placement or placement.ticket ~= data.ticket) then
         return reply({ok = false, error = 'Load your spawn before entering.'})
     end
@@ -1313,7 +2132,6 @@ local function finishWorldEntry()
     end
 end
 
-local activeTicket
 RegisterCommand('switchcharacter',function()
     if activeTicket and not inEntry then TriggerServerEvent('jdm_creator:requestLogout') end
 end,false)
@@ -1324,17 +2142,20 @@ RegisterNetEvent('jdm_creator:characterResponse', function(request, response)
     if not pending or pending.id ~= request or type(response) ~= 'table' then return end
     local reply, ticket = pending.reply, pending.ticket
     pending = nil
+    if response.ok and response.updated and pedMenu then
+        currentLook=response.updated
+        finishPedMenu()
+    end
     if response.ok and response.entered then
         activeTicket=ticket
         local destination = placement and placement.destination
-        useOriginal = placement and placement.original
         currentLook = response.entered.appearance
-        if placement and placement.defaultOnly and currentLook then currentLook.wear={} end
         placement = nil
         release()
         focus(false)
         if destination then CreateThread(finishWorldEntry) end
         if destination then TriggerEvent('playerSpawned', destination) end
+        brawl.refresh()
     end
     reply(response)
 end)
@@ -1347,12 +2168,11 @@ AddEventHandler('onClientResourceStop', function(resource)
     if opened then focus(false) end
 end)
 
-local restoring, generation = false, 0
 RegisterNetEvent('jdm_creator:checkLogout',function(ticket)
     if inEntry or not activeTicket or activeTicket~=ticket then return end
     local ped=PlayerPedId()
     local reason
-    if pending or staging or restoring or GetPlayerModelChangeState()~=0 then
+    if pending or staging or restoring or GetPlayerModelChangeState()==1 then
         reason='Wait for the character to finish loading.'
     elseif ped==0 or not DoesEntityExist(ped) or IsEntityDead(ped) then
         reason='Respawn before switching characters.'
@@ -1368,8 +2188,8 @@ RegisterNetEvent('jdm_creator:backToSlots',function(ticket)
     inEntry=true
     clearCopies()
     if bodyReady then shape(PlayerPedId(),{}) end
-    activeTicket,currentLook,useOriginal,heldPed,placement,light=nil,nil,nil,nil,nil,nil
-    orbit,framing,zoom,brightness=0,'body',1,2.4
+    activeTicket,currentLook,heldPed,placement=nil,nil,nil,nil
+    pedTurn,framing,zoom,brightness=0,'body',1,2.4
     TriggerEvent('jdm_creator:leavingCharacter')
     hold(PlayerPedId())
     CreateThread(entryLoop)
@@ -1387,13 +2207,14 @@ local function restore()
             started = generation
             Wait(600)
             if inEntry or not currentLook then break end
-            local preset = useOriginal and original or JDMEntry.find(JDMEntry.presets,currentLook.jdm_ped)
+            local preset = JDMEntry.find(JDMEntry.presets,currentLook.jdm_ped)
             local ok, result, reason = pcall(function()
                 if not preset then return false, 'Unknown character model.' end
                 local ped, err = applyPed(preset)
                 if not ped then return false, err end
-                local dressed,why=dress(ped,preset,useOriginal and {} or currentLook.wear)
-                if dressed and bodyReady then shape(ped,not useOriginal and currentLook.body or {}) end
+                local dressed,why=dress(ped,preset,currentLook.wear,currentLook.hair or nil,currentLook.styles or nil,true)
+                if dressed and bodyReady then shape(ped,currentLook.body or {}) end
+                brawl.refresh()
                 return dressed,why
             end)
             if not ok or not result then
@@ -1407,8 +2228,9 @@ end
 AddEventHandler('vimp-death:respawned',restore)
 RegisterNetEvent('jdm_creator:restoreLook',function(id,wear)
     if inEntry then return end
-    useOriginal = false
-    currentLook = {jdm_ped=id,wear=wear,body=currentLook and currentLook.body}
+    currentLook = {jdm_ped=id,wear=wear,body=currentLook and currentLook.body,
+        hair=currentLook and currentLook.jdm_ped==id and currentLook.hair or nil,
+        styles=currentLook and currentLook.jdm_ped==id and currentLook.styles or nil}
     restore()
 end)
 
@@ -1417,9 +2239,9 @@ RegisterCommand('jdmroom',function()
     local ped=PlayerPedId()
     local p=GetEntityCoords(ped,false)
     local line=('room = {interior=true, x=%.3f, y=%.3f, z=%.3f, heading=%.2f},'):format(p.x,p.y,p.z,GetEntityHeading(ped))
-    print(line)
+    print('[JDM ROOM] '..line)
     SendNUIMessage({type='creatorHint',message=line})
 end,false)
-
-
-
+if type(RegisterKeyMapping)=='function' then
+    RegisterKeyMapping('jdmroom','Log Creator room position and heading','keyboard','HOME')
+end
