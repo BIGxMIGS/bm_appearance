@@ -1,4 +1,8 @@
-# JDM Character Creator 0.1.8
+# BM Appearance
+
+**Current download · JDM Character Creator 0.1.8**
+
+The next version will use the resource name `bm_appearance`. Follow the installation instructions below for the published version.
 
 Choose one of five characters, edit their appearance and select a spawn point on a north-up coordinate grid. This standalone resource uses VI:MP’s built-in SQLite storage.
 
@@ -41,16 +45,12 @@ The editor includes **36 body sliders plus overall size**, full-row dragging, un
 
 ## Roadmap
 
-Hoping this will be a community built project for us all this is a good base.
-Roadmap is:
-- get the clothing attaching properly
-- verify more model-specific face and body controls
+1. Map clothing shops across Leonida and add their in-game locations.
+2. Give each shop its own clothing selection.
+3. Add a wardrobe where players can change into clothes they own.
+4. Store purchases in SQL against each character’s Citizen ID so the server can verify ownership after reconnects.
 
-- spawn selector changeable in config
-- maybe even debug in config that allows ace perms to add, remove and select locations on a map version interactive so its a lot easier
-- lots more 
-
-Dont be a b*tch contribute and help build one good project rather than stealing for yourself, your AI doesnt have my permissions to take our contributed work and add it to your own
+Contributions and reports from test servers are welcome.
 
 Standalone character creation and spawn selection for [VI:MP](https://github.com/VI-MP/VI-MP), by [BIGxMIGS](https://github.com/BIGxMIGS).
 
