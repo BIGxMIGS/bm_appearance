@@ -392,9 +392,10 @@ function tryUniform(set){
     }
     run(()=>changeLook(targetPreset,next,true,body,set));
 }
+const selectableModel=item=>!item.savedOnly && allowed(item);
 function listChoices() {
     if(category==='Outfits')return workOutfits();
-    if (category === 'Appearance') return presets.filter(allowed);
+    if (category === 'Appearance') return presets.filter(selectableModel);
     const sex = model(targetPreset).group === 'Men' ? 1 : 2;
     return catalogue.filter(item => !item.uniform && sections[category].includes(item.group) && !unavailableCosmetics[item.id] && allowed(item) && (!item.sex || item.sex === sex));
 }
@@ -477,7 +478,7 @@ function updateWearing(){
     }
     const id=targetPreset;
     async function read(){
-        if(serial!==wearingSerial||$('editor').hidden||labDialog.open)return;
+        if(serial!==wearingSerial||$('editor').hidden)return;
         try{
             const result=await scene('wearing',{preset:id});
             if(serial!==wearingSerial)return;
@@ -558,20 +559,6 @@ function positionGroups(){
         delete rail.dataset.section;
     }
 }
-const quickStyles=['casual','weekend','evening','sport','street','trail','yoga','club','local'];
-function renderQuickPresets(available){
-    const prefix=group==='Women'?'woman-':'man-';
-    const quick=category==='Appearance'&&!locked()
-        ?quickStyles.map(key=>available.find(i=>i.id===prefix+key)).filter(Boolean):[];
-    $('quickSelect').hidden=!quick.length;
-    $('quickPresets').replaceChildren(...quick.map(item=>{
-        const b=control(item.id===prefix+'club'?'Golf':item.label,item.id===targetPreset,()=>tryItem(item));
-        b.dataset.item=item.id;
-        b.disabled=!!comparison;
-        return b;
-    }));
-    return quick;
-}
 function renderStudio(){
     positionGroups();
     $('pedFilters').hidden=category!=='Appearance'||locked();
@@ -605,7 +592,7 @@ function renderStudio(){
     $('filter').hidden=sculpt||category==='Outfits';
     $('presetGrid').classList.toggle('sculpt',sculpt);
     $('random').textContent='Shuffle';
-    if(sculpt){$('quickSelect').hidden=true;$('textureLine').hidden=true;$('wardrobeTools').hidden=$('fitBox').hidden=true;$('pages').hidden=true;drawBody()}
+    if(sculpt){$('textureLine').hidden=true;$('wardrobeTools').hidden=$('fitBox').hidden=true;$('pages').hidden=true;drawBody()}
     else renderCatalogue(choices,models,groups);
     syncPedFilters();
     const current=model(targetPreset);
@@ -616,7 +603,6 @@ function renderStudio(){
     $('redo').disabled=!future.length||!!comparison;
     $('compare').disabled=!comparison&&(!originalDraft||same(snapshot(),originalDraft));
     $('compare').textContent=comparison?'Return to edit':'Before';
-    $('labOpen').disabled=!previewed||!!comparison||locked();
     $('reset').hidden=!catalogue.length;
     $('reset').disabled=!!comparison;
 }
@@ -844,7 +830,7 @@ function texturePicker(styles,available){
 
 // Native select popups can be invisible in the in-game compositor.
 const pedPopup=document.createElement('div'),pedIds=['pedAge','pedKind','pedArt'];
-const menuIds=[...pedIds,'stylePick','shadePick','showPick','fitPiece','labFilter','labChoice'];
+const menuIds=[...pedIds,'stylePick','shadePick','showPick','fitPiece'];
 pedPopup.id='pedOptions';
 pedPopup.hidden=true;
 pedPopup.setAttribute('role','listbox');
@@ -934,7 +920,7 @@ function resetPedFilters(){
     syncPedFilters();
 }
 function configureModels(){
-    const kinds=[...new Set(presets.map(i=>i.kind||'Presets'))].sort();
+    const kinds=[...new Set(presets.filter(selectableModel).map(i=>i.kind||'Presets'))].sort();
     $('pedKind').replaceChildren(new Option('All roles',''),...kinds.map(k=>new Option(k,k)));
     resetPedFilters();
 }
@@ -1015,14 +1001,14 @@ function renderCatalogue(choices,models,groups){
         const text=[i.label,i.kind,i.code,i.model,i.group,i.id,models?portraits[i.id]?.[1]:''].join(' ').toLowerCase();
         return terms.every(term=>text.includes(term));
     });
-    const quick=renderQuickPresets(available);
+
     // Keep photo matches first in the remaining grid.
     if(models){
         const rank=i=>!i.code?0:portraits[i.id]?.[0]!=null?1:2;
         available.sort((a,b)=>rank(a)-rank(b));
     }
     const visible=textures?[...textureGroups(available).values()].map(items=>
-        items.find(i=>wear[i.slot]===i.id)||items[0]):quick.length?available.filter(i=>!quick.includes(i)):available;
+        items.find(i=>wear[i.slot]===i.id)||items[0]):available;
     if(textures)texturePicker(styles,available);
     const searchKey=JSON.stringify([category,group,query,mode,style,shade]);
     if(searchKey!==lastSearch){
@@ -1070,7 +1056,7 @@ function renderCatalogue(choices,models,groups){
         return models?b:wardrobeCard(item,b);
     });
     $('presetGrid').replaceChildren(...cards);
-    if(!cards.length&&!quick.length)$('presetGrid').textContent='No matches for this model.';
+    if(!cards.length)$('presetGrid').textContent='No matches for this model.';
     $('count').textContent=textures?visible.length+(visible.length===1?' style':' styles'):available.length+' choices';
     const shufflePool=available.filter(i=>!i.parts&&i.id!==targetPreset && wear[i.slot]!==i.id &&
             (models||(!reported.has(i.id)&&!['missing','clips'].includes(ratingOf(i.id)))));
@@ -1270,7 +1256,7 @@ let resizeFrame;
 function refreshLayout(){
     cancelAnimationFrame(resizeFrame);
     resizeFrame=requestAnimationFrame(()=>{
-        if(busy||$('app').hidden||labDialog.open)return;
+        if(busy||$('app').hidden)return;
         if(!$('editor').hidden||(!$('picker').hidden&&!$('app').classList.contains('roster-covering')))void scene('camera');
     });
 }
@@ -1444,7 +1430,7 @@ async function openEditor(slot) {
         (!rules.inventoryOnly||!['Clothing','Accessories'].includes(k))&&catalogue.some(i=>allowed(i)&&sections[k].includes(i.group)))))||'Appearance';
     $('editor').classList.toggle('identityOnly',category==='Appearance'&&options.categories.Appearance===false);
     resetPicks();labVisible=false;fitFocus='';lastSearch=undefined;
-    targetPreset = row?.preset || presets.find(allowed)?.id;
+    targetPreset = row?.preset || presets.find(selectableModel)?.id;
     if(!targetPreset||!model(targetPreset))throw Error('No compatible character model is available.');
     group = category==='Appearance'?model(targetPreset).group:undefined;
     frame = 'body';
@@ -1607,146 +1593,6 @@ $('homeCamera').onclick = () => {
     void scene('camera',{reset:true});
 };
 $('reset').onclick = ()=>run(()=>changeLook(targetPreset,{}));
-// Probes are deliberately separate from the character form and undo history.
-const labDialog=$('faceLab'), labRange=$('labRange');
-let scan,visibleControls=[],selectedControl,pump,queuedProbe,previousView;
-const labMessage=text=>$('labMsg').textContent=text;
-// Observations from one man-yoga test. No saved offsets or assumed symmetry.
-const yogaHints={
-    '6f577982':['Head','Lip gap / teeth'],
-    '64ca147f':['Head','Ear height or size'],
-    '82d6a3b7':['Head','Upper ear projection A'],
-    'c092b82e':['Head','Ear projection B'],
-    'd3eecd24':['Head','Ear projection C'],
-    'e9dd4978':['Head','Opposite ear projection'],
-    'af56d3b2':['Head','Apparent head scale'],
-    '1192d2c0':['Accessories','Glasses pivot'],
-    '6efed173':['Accessories','Glasses nose position'],
-    '8118c803':['Accessories','Glasses distance A'],
-    '9c372e56':['Accessories','Glasses distance B'],
-    'e2b7f313':['Accessories','Glasses eye height'],
-    'e196ba4a':['Accessories','Possible chain position']
-};
-const hintFor=c=>scan.model.toUpperCase()==='91E16AFB10DB2C21'?yogaHints[c.id]:undefined;
-const identify=c=>c.nativeName?c.nativeName.replaceAll('_',' ')+(c.less?' (-)':' (+)'):hintFor(c)?hintFor(c)[1]+" (tentative)":c.known?measures[c.known.index-1]+(c.known.side===2?' (-)':' (+)'):'Unmapped';
-async function labCall(op,fields={}){
-    const reply=await scene('faceLab',{op,token:scan?.token,...fields});
-    if(!reply.ok)throw Error(reply.error||'Request failed. Try again.');
-    return reply;
-}
-function labReport(){
-    $('labReport').value=['BM Face Lab | '+scan.model+' | '+targetPreset,
-        'Control ID | Original value | Mapping | Observation',
-        ...scan.controls.map(c=>[c.id,c.base.toFixed(4),identify(c),c.note].join(' | '))].join('\n');
-}
-function probe(value){
-    labRange.value=value;labRange.refreshFill();
-    $('labNumber').textContent=(value>0?'+':'')+(value/100).toFixed(2);
-    if(!selectedControl)return;
-    queuedProbe={id:selectedControl.id,offset:value};
-    if(!pump)pump=(async()=>{
-        while(queuedProbe){
-            const current=queuedProbe;queuedProbe=null;
-            try{await labCall('try',current)}
-            catch(e){labMessage(e.message)}
-        }
-    })().finally(()=>{pump=null});
-}
-function chooseControl(index){
-    if(selectedControl)probe(0);
-    selectedControl=visibleControls[index];
-    const c=selectedControl;
-    $('labChoice').selectedIndex=c?index:-1;
-    syncPedFilters();
-    for(const id of ['labRange','labZero','labNote','labSave'])$(id).disabled=!c;
-    $('labPrev').disabled=!c||index<=0;
-    $('labNext').disabled=!c||index>=visibleControls.length-1;
-    $('labBase').textContent=c?(index+1)+' / '+visibleControls.length+'  ·  '+c.id+'  ·  Base '+c.base.toFixed(4):'No matches. Try All controls or another ped.';
-    $('labHint').textContent=c&&hintFor(c)?'Tentative · '+hintFor(c)[1]:'';
-    $('labNote').value=c?.note||'';
-    labMessage('');
-    labRange.value=0;labRange.refreshFill();$('labNumber').textContent='0.00';
-}
-function filterControls(){
-    const filter=$('labFilter').value,text=$('labFind').value.trim().toLowerCase().replace(/^0x/,'');
-    const include=c=>filter==='all'||(filter==='notes'&&c.note)||(filter==='new'&&!c.known)||
-        (filter==='unknown'&&!c.known&&!c.note&&!hintFor(c))||hintFor(c)?.[0]===filter;
-    visibleControls=scan.controls.filter(c=>include(c)&&
-        [c.id,identify(c),c.note].join(' ').toLowerCase().includes(text));
-    $('labChoice').replaceChildren(...visibleControls.map(c=>new Option(c.id+' · '+(hintFor(c)?.[1]||c.note||identify(c)),c.id)));
-    chooseControl(0);
-}
-$('labFilter').onchange=$('labFind').oninput=filterControls;
-$('labChoice').onchange=()=>chooseControl($('labChoice').selectedIndex);
-$('labPrev').onclick=()=>chooseControl($('labChoice').selectedIndex-1);
-$('labNext').onclick=()=>chooseControl($('labChoice').selectedIndex+1);
-$('labZero').onclick=()=>probe(0);
-$('labSelect').onclick=()=>{$('labReport').focus();$('labReport').select()};
-$('labSave').onclick=async()=>{
-    const c=selectedControl,note=$('labNote').value.trim();
-    if(!c)return;
-    try{
-        await labCall('note',{id:c.id,note});
-        c.note=note;labReport();
-        if(c===selectedControl){
-            $('labChoice').selectedOptions[0].textContent=c.id+' · '+(hintFor(c)?.[1]||note||identify(c));
-            syncPedFilters();
-            labMessage(note?'Note saved locally.':'Note removed.');
-        }
-    }catch(e){labMessage(e.message)}
-};
-bindRange($('labRow'),labRange);
-labRange.oninput=()=>probe(Number(labRange.value));
-const lamp=$('labLamp');
-bindRange($('labLampRow'),lamp);
-lamp.oninput=()=>{
-    $('labLampValue').textContent=lamp.value;
-    void scene('camera',{light:Number(lamp.value)});
-};
-function markLabView(view){
-    for(const button of $('labViews').children)button.setAttribute('aria-pressed',String(button.dataset.view===view));
-}
-for(const button of $('labViews').children)button.onclick=()=>{
-    markLabView(button.dataset.view);
-    void scene('camera',{frame:button.dataset.view,zoom:1});
-};
-let labAngle=0;
-for(const [id,turn] of [['labLeft',-30],['labFront',0],['labRight',30]]){
-    $(id).onclick=()=>{labAngle=turn?labAngle+turn:0;void scene('camera',{angle:labAngle})};
-}
-$('labOpen').onclick=()=>run(async()=>{
-    if(!previewed||comparison||locked())return;
-    scan=await labCall('scan');
-    scan.controls=values(scan.controls).sort((a,b)=>Number(!!a.known)-Number(!!b.known)||a.id.localeCompare(b.id));
-    const count=scan.controls.filter(c=>!c.known).length;
-    $('labModel').textContent=scan.model+' · '+count+' unmapped of '+scan.controls.length;
-    for(const name of ['Head','Accessories']){
-        const opt=Array.from($('labFilter').options).find(o=>o.value===name);
-        opt.hidden=!scan.controls.some(c=>hintFor(c)?.[0]===name);
-    }
-    $('labFilter').value=scan.controls.some(c=>hintFor(c)?.[0]==='Head')?'Head':count?'new':'all';$('labFind').value='';
-    previousView={frame,angle,zoom:Number($('zoom').value),light:Number($('light').value)};
-    labAngle=0;selectedControl=null;
-    labDialog.showModal();filterControls();labReport();
-    markLabView('face');lamp.refreshFill();$('labLampValue').textContent=lamp.value;
-    await scene('camera',{frame:'face',angle:0,zoom:1,light:Number(lamp.value)});
-});
-async function leaveLab(){
-    if($('labExit').disabled)return;
-    $('labExit').disabled=true;labRange.disabled=true;
-    try{
-        if(pump)await pump;
-        await labCall('leave');
-    }catch(e){$('previewStatus').textContent=e.message+' Reapplying your body.';updateBody()}
-    finally{
-        closePedMenu();scan=selectedControl=null;labDialog.close();$('labExit').disabled=false;
-        void scene('camera',previousView);
-    }
-}
-$('labExit').onclick=leaveLab;
-labDialog.oncancel=e=>{e.preventDefault();void leaveLab()};
-labDialog.onkeydown=e=>e.stopPropagation();
-
 let lookSession;
 $('partsDialog').addEventListener('close',()=>{lookSession=null});
 function showLookControls(s){
@@ -1940,7 +1786,6 @@ function start() {
         underwearRemovable=ready.underwearRemovable!==false;
         catalogue=values(ready.wardrobe);
         wardrobeUnavailable=catalogue.length?'':(ready.wardrobeError || 'This client lacks individual clothing support.')+' Presets remain available and saved outfits are kept.';
-        $('labOpen').hidden=!ready.faceLab;
         bodyMode=ready.bodyMode;
         bodyReady=ready.bodyReady===true;
         presets = values(ready.presets);

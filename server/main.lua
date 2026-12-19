@@ -458,6 +458,9 @@ local function handle(p,d)
     if action=='create' or action=='appearance' then
         if not BMConfig.showDescription then d.description='' end
         local model=type(d.preset)=='string' and available(d.preset)
+        if model and model.savedOnly and (action=='create' or not row or row.preset~=model.id) then
+            return fail('Select a model from the current catalogue.')
+        end
         local choices=inventory and cosmetic(d.wear) or d.wear or {}
         local wear=model and outfit(model,choices,false,row and row.preset==model.id and row.wear)
         -- Retain existing saved looks while the UI is retired.

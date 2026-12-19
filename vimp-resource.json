@@ -1,0 +1,21 @@
+{
+  "name": "bm_appearance",
+  "title": "BM Appearance",
+  "version": "0.2.2",
+  "kind": "server",
+  "summary": "Create and customise characters, layer clothing and choose a spawn point on a map. Includes configurable slots and built-in SQLite storage.",
+  "authors": [
+    "BIGxMIGS"
+  ],
+  "license": "proprietary",
+  "minVimp": "0.3.5-beta.6",
+  "dependencies": [],
+  "convars": [],
+  "tags": [
+    "roleplay",
+    "characters",
+    "clothing",
+    "spawn"
+  ],
+  "homepage": "https://github.com/BIGxMIGS/bm_appearance"
+}
