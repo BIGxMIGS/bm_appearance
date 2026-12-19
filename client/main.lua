@@ -401,25 +401,71 @@ end
 -- Only extended clients expose a direct component probe and fresh variant capture.
 -- Keep verification private to the creator. Never alter the network snapshot.
 local reader={}
+-- Optional APIs can be present but unavailable for the current build.
+function reader.call(fn,...)
+    if type(fn)~='function' then return nil end
+    local ok,value,reason=pcall(fn,...)
+    if ok then return value,reason end
+    return nil
+end
+function reader.fresh()
+    local rows,why=reader.call(GetPlayerOutfitNow)
+    if type(rows)~='table' or #rows==0 then return nil,why end
+    for _,part in ipairs(rows) do
+        if type(part)~='table' or not math.tointeger(part.hash) or not math.tointeger(part.variant) then return nil end
+    end
+    return rows
+end
+function reader.hit(category,hash)
+    if not reader.native then return reader.call(JdmActiveRead,reader.ped,category,hash) end
+    local parts,why=reader.call(GetPlayerOutfitComponents)
+    if type(parts)~='table' then return nil,why end
+    for _,part in ipairs(parts) do
+        if type(part)~='table' then return nil end
+        if part.category==category and part.hash==hash then return true end
+    end
+    return false
+end
+function reader.rows()
+    if reader.native then return reader.fresh() end
+    return reader.call(JdmActiveRead,reader.ped)
+end
 function reader.reset(ped,model)
+    reader.last=nil
+    reader.native=type(GetPlayerOutfitNow)=='function' and type(GetPlayerOutfitComponents)=='function'
     reader.ped,reader.model=ped,model
     reader.n,reader.wins,reader.saved=0,0,0
-    reader.fast,reader.untilTime,reader.disabled=false,nil,false
+    reader.fast,reader.untilTime,reader.disabled,reader.batch=false,nil,false,false
 end
 function reader.active(ped,model)
     if reader.ped~=ped or reader.model~=model then reader.reset(ped,model) end
-    return type(JdmActiveRead)=='function' and not reader.disabled
+    return (reader.native or type(JdmActiveRead)=='function') and not reader.disabled
+end
+function reader.batchRead(ped,model)
+    local rows=reader.fresh()
+    if not rows then return nil end
+    if reader.ped~=ped or reader.model~=model then reader.reset(ped,model) end
+    reader.batch=true
+    reader.last,reader.at=rows,GetGameTimer()
+    reader.untilTime=reader.at+1200
+    return rows
 end
 function reader.outfit()
     -- Bridge the asynchronous cache after a successful early confirmation.
     if not reader.untilTime then return GetPlayerOutfit() or {} end
     local ped=PlayerPedId()
-    if reader.active(ped,GetEntityModel(ped)) and reader.untilTime and GetGameTimer()<reader.untilTime then
-        local rows=JdmActiveRead(reader.ped)
-        if rows and #rows>0 then return rows end
+    local active=reader.active(ped,GetEntityModel(ped))
+    if (active or reader.batch) and reader.untilTime and GetGameTimer()<reader.untilTime then
+        local rows,why
+        if reader.batch then rows,why=reader.fresh() else rows,why=reader.rows() end
+        if type(rows)=='table' and #rows>0 then
+            reader.last,reader.at=rows,GetGameTimer()
+            return rows
+        end
+        if why=='busy' and reader.last and GetGameTimer()-reader.at<100 then return reader.last end
         reader.disabled=true
     end
-    reader.untilTime=nil
+    reader.untilTime,reader.batch=nil,false
     return GetPlayerOutfit() or {}
 end
 local unavailableCosmetics
@@ -502,14 +548,16 @@ end
 function reader.check(probe,category,target,before)
     local now=GetGameTimer()
     local elapsed=now-probe.start
-    local hit=JdmActiveRead(reader.ped,category,target.hash)
+    local hit,reason=reader.hit(category,target.hash)
+    if hit==nil and reason=='busy' then return before,elapsed>=1200 end
     if hit==nil or (probe.ready and not hit) then
         reader.disabled=true
         print('[BM reader] VI:MP fallback, component unavailable or unstable')
         return captureSlots(),true
     end
     if hit and probe.hit and not probe.ready then
-        local rows=JdmActiveRead(reader.ped)
+        local rows,why=reader.rows()
+        if not rows and why=='busy' then return before,elapsed>=1200 end
         local fresh=rows and captureSlots(rows)
         if fresh and matches(fresh[category],target) then
             local clean=true
@@ -519,7 +567,9 @@ function reader.check(probe,category,target,before)
             if clean then
                 probe.ready=GetGameTimer()-probe.start
                 if reader.fast then
-                    reader.untilTime=GetGameTimer()+1200
+                    reader.batch=false
+                    reader.last,reader.at=rows,GetGameTimer()
+                    reader.untilTime=reader.at+1200
                     print(('[BM reader] confirmed %08X in %d ms'):format(category,probe.ready))
                     return fresh,true
                 end
@@ -895,7 +945,8 @@ local function dressPieces(ped,preset,wear,styles)
             repeat
                 Wait(100)
                 if not current() then return false,'Character changed during the outfit update.' end
-                after=captureSlots()
+                -- Verify the whole batch against one current read when supported.
+                after=captureSlots(reader.batchRead(ped,model))
                 done=true
                 for slot,target in pairs(sent) do
                     if not matches(after[slot],target) then done=false end
@@ -2345,7 +2396,23 @@ RegisterNUICallback('characterScene', function(data, reply)
     end
     if action=='parts' then
         if type(GetPlayerOutfit)~='function' then return reply({ok=false}) end
-        local current=reportParts()
+        local current=reportParts(reader.fresh())
+        local parts=reader.call(GetPlayerOutfitComponents)
+        if type(parts)=='table' then
+            local lines={'MetaPed components (slot / item)'}
+            for _,part in ipairs(parts) do
+                if type(part)=='table' and math.tointeger(part.category) and math.tointeger(part.hash) then
+                    lines[#lines+1]=('%08X  %08X'):format(part.category,part.hash)
+                end
+            end
+            current=current..'\n\n'..table.concat(lines,'\n')
+        end
+        if type(GetPlayerOutfitRefs)=='function' then
+            local token=reader.call(GetPlayerOutfitRefs)
+            -- Opaque, local diagnostics only. Never save this as an outfit.
+            current=current..'\n\nBase outfit snapshot: '..(type(token)=='string' and #token>0
+                and ('captured (%d bytes)'):format(#token) or 'unavailable')
+        end
         local model=GetEntityModel(PlayerPedId())
         if model==0x6C2387A40935EBEE or model==0x8C80750D8E0785FB then
             local ids={}

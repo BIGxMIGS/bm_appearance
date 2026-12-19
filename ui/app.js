@@ -325,6 +325,7 @@ async function loadSlots(preferred, toSpawn = false) {
         if (result.ok) {
             rows = new Map((Array.isArray(result.rows) ? result.rows : Object.values(result.rows || {})).map(row => [row.slot, row]));
             rules = result.rules;
+            configureModels();
             active = result.active;
             if (!rows.has(active)||rows.get(active)?.archived) active = undefined;
             selected = preferred ?? active ?? [...rows.values()].find(row=>!row.archived)?.slot;
@@ -1789,7 +1790,6 @@ function start() {
         bodyMode=ready.bodyMode;
         bodyReady=ready.bodyReady===true;
         presets = values(ready.presets);
-        configureModels();
         reviewBuild='';
         if(catalogue.length&&ready.notesEnabled){
             try{
@@ -1812,6 +1812,7 @@ function openPedMenu(data){
         selected=active=data.row.slot;
         rows=new Map([[selected,data.row]]);
         rules=data.rules;
+        configureModels();
         $('back').textContent='Cancel';
         $('app').hidden=false;
         try{await openEditor(selected)}
