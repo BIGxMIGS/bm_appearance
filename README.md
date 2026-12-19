@@ -4,7 +4,7 @@ Character creation and spawn selection by **Big Migs**.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-[Download 0.2.1](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.2.1/bm_appearance-v0.2.1.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.2.2](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.2.2/bm_appearance-v0.2.2.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build uses catalogue icons and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
 
@@ -45,7 +45,7 @@ The main switches come first in `config.lua`. Scroll down for spawn coordinates,
 | Setting | What it controls |
 | --- | --- |
 | `serverName`, `accent` | Server branding and six-digit hex colour |
-| `debug` | Ped IDs, Part IDs, Clothing Lab, room capture and Face Lab on supported clients |
+| `debug` | Ped IDs, Part IDs, Clothing Lab and room capture |
 | `maxCharacters` | 1–32 slots, default 5. Extra slots scroll. Archived characters keep their slots. |
 | `allowReEdit` | Edit existing characters from selection. The separate ped menu follows its own permission setting. |
 | `showDescription` | Off by default. New profiles store `Enable showDescription in config file` in the SQLite appearance JSON. Existing descriptions are preserved while hidden. |
@@ -53,7 +53,8 @@ The main switches come first in `config.lua`. Scroll down for spawn coordinates,
 | `room`, `studio` | Preview room and outdoor fallback. Use radians for heading. |
 | `spawnSelector` | When false, use `spawnMode = 'fixed'` for `fixedSpawn` or `'last'` for the last recorded position with a fixed fallback. Players still choose a character. |
 | `spawns` | Add a unique ID, label, detail, x, y, z and heading. The map positions pins automatically from x and y. Use `exact=true` for a known height. Otherwise the game checks ground level. |
-| `presets`, `peds`, `clothing` | Remove Quick Select rows or set catalogue IDs to false. Leave at least one compatible ped. Reassign disabled models before locking edits. |
+| `peds`, `clothing` | Set catalogue IDs to false to hide them. Keep at least one compatible ped enabled. |
+| `presets` | Keep legacy IDs for saved characters. The original 18 preset IDs are unavailable for new selections. |
 
 Last position is sampled every 15 seconds in the main routing bucket and on logout when last mode is enabled. Abrupt disconnects may use an earlier sample.
 

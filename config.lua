@@ -2,7 +2,7 @@
 BMConfig = {
     serverName = 'BM Appearance',
     accent = '#FF955F', -- use a six-digit hex colour
-    debug = false, -- Part IDs, Face Lab, Clothing Lab and /bmroom
+    debug = false, -- Part IDs, Clothing Lab and /bmroom
     pedMenuRequireAce = true, -- false opens self-service only. Targeting another player always requires command.pedmenu.
     maxCharacters = 5, -- 1 to 32. See README before expanding an older database.
     allowReEdit = true, -- existing characters on the selector only
@@ -37,7 +37,7 @@ BMConfig = {
         {id='southside', label='Southside Dealerships', detail='Southside', x=-1640.0, y=-1877.7, z=5.0, exact=true, heading=0.0},
         {id='hospital', label='Hospital', detail='City entrance', x=-1176.7, y=1062.4, z=6.5, heading=0.0},
     },
-    -- Quick Select. Remove a line to hide that model. Keep at least one available model.
+    -- Legacy models for saved characters only. Keep these IDs for existing saves.
     presets = {
         {id="woman-casual", label="Casual", group="Women", model="0xF6D07DE836D2458B"},
         {id="woman-weekend", label="Weekend", group="Women", model="0x97B7F23250C42101"},
@@ -58,7 +58,7 @@ BMConfig = {
         {id="woman-local", label="City", group="Women", model="0x359C45C3DC9C9E9C"},
         {id="man-local", label="City", group="Men", model="0x6F4A92E77592F563"},
     },
-    -- Additional peds by ID. Remove a line or set it to false.
+    -- Selectable peds by ID. Keep at least one enabled.
     peds = {
         ["npc-05fe32fb3876d61d"]=true, -- Women / Corporate Formal High 00
         ["npc-7ca631fedd1f9b70"]=true, -- Women / Touristhigh High 00

@@ -13,7 +13,15 @@ end
 local first=BMConfig.firstPreset
 local rows = assert(json.decode(assert(LoadResourceFile(GetCurrentResourceName(), 'shared/npc_models.json'))))
 local seen = {}
-for _, preset in ipairs(BMConfig.presets) do seen[preset.model] = true end
+-- Recognise legacy IDs even when upgrading with an older config.lua.
+local legacy = {}
+for _, style in ipairs({'casual','weekend','evening','sport','street','trail','yoga','club','local'}) do
+    legacy['man-'..style],legacy['woman-'..style] = true,true
+end
+for _, preset in ipairs(BMConfig.presets) do
+    if legacy[preset.id] then preset.savedOnly = true end
+    seen[preset.model] = true
+end
 for _, preset in ipairs(rows) do
     if BMConfig.peds[preset.id] and not seen[preset.model] then
         table.insert(BMConfig.presets, preset)

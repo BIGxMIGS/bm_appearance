@@ -32,7 +32,7 @@ The sections below include historical bindings and links to earlier versions. Re
 
 **Textures.** Each arrow chooses another catalogue item ID for a matching style. It uses the same outfit writer. The counter is a position in that style's colour list. It is independent of the native variant field. [Client](../client/main.lua).
 
-**Body controls.** The offset implementation uses model-specific control IDs and a separate scale call. The older implementation sends 36 values and a size value as one array. Face Lab requires offset support. [Client](../client/main.lua).
+**Body controls.** The offset implementation uses model-specific control IDs and a separate scale call. The older implementation sends 36 values and a size value as one array. [Client](../client/main.lua).
 
 **Identifiers.** Ped model keys, clothing item hashes, slot IDs, body control IDs and native hashes serve different purposes. For example, the slot ID `0xB7174333` identifies T-shirts. It is not callable.
 
@@ -48,12 +48,11 @@ The sections below include historical bindings and links to earlier versions. Re
 | `JdmLabPiece(hash, variant, remove)` | Lab fallback | Optional lab fallback when the preferred writer is missing. Requires a client that provides this function. | [Client](../client/main.lua) |
 | `SetPlayerOutfitItem(hash, variant)` | VI:MP | Legacy replacement only when enabled and no direct writer exists. Cannot remove a piece. | [Client](../client/main.lua) |
 
-## Body sliders and Face Lab
+## Body sliders
 
 | Call in the creator | Binding | Purpose | Source |
 |---|---|---|---|
 | `GetPedBodyControls(ped)` | VI:MP | List available control IDs and values. The offset editor uses these to filter controls for the current model. | [Client](../client/main.lua) |
-| `GetPedBodyShape(ped)` | VI:MP | Save the current offsets before a Face Lab experiment so the preview can be restored. | [Client](../client/main.lua) |
 | `SetPedBodyShape(ped, values)` | VI:MP | Apply control offsets or the older 37-value array, depending on the detected API. Also applies remote body changes locally. | [Client](../client/main.lua) |
 | `SetPedBodyScale(ped, factor)` | VI:MP | Apply overall scale separately in offset mode. The creator caps this call at 1.15. | [Client](../client/main.lua) |
 | `ResetPedBody(ped)` | VI:MP | Clear body edits in offset mode when the selection has no custom measurements. | [Client](../client/main.lua) |
@@ -151,9 +150,8 @@ The preview measures the character position with `Citizen.InvokeNative(0x3374F13
 |---|---|---|---|
 | `GetCurrentResourceName()` | VI:MP | Resolve the creator resource for file reads and lifecycle checks. | [Client](../client/main.lua)<br>[Server](../server/main.lua)<br>[Client](../client/main.lua) |
 | `LoadResourceFile(resource, path)` | VI:MP | Read NPC and wardrobe JSON from the resource. | [Client](../client/main.lua)<br>[Server](../server/main.lua)<br>[Client](../client/main.lua) |
-| `GetResourceKvpString(key)` | VI:MP | Read server settings or local fit ratings and Face Lab notes. | [Client](../client/main.lua)<br>[Server](../server/main.lua) |
-| `SetResourceKvp(key, value)` | VI:MP | Save local notes and fit ratings. | [Client](../client/main.lua) |
-| `DeleteResourceKvp(key)` | VI:MP | Delete a cleared Face Lab note. | [Client](../client/main.lua) |
+| `GetResourceKvpString(key)` | VI:MP | Read server settings or local fit ratings. | [Client](../client/main.lua)<br>[Server](../server/main.lua) |
+| `SetResourceKvp(key, value)` | VI:MP | Save local fit ratings. | [Client](../client/main.lua) |
 | `json.decode(text)` | JSON | Parse stored appearance, configuration, catalogues and notes. | [Client](../client/main.lua)<br>[Server](../server/main.lua)<br>[Client](../client/main.lua) |
 | `json.encode(value)` | JSON | Serialise appearance data and notes and copy exported character data. | [Client](../client/main.lua)<br>[Server](../server/main.lua) |
 | `vector3(x, y, z)` | Lua helper | Construct positions and zero velocity. | [Client](../client/main.lua) |

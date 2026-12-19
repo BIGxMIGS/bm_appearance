@@ -109,10 +109,6 @@
                     <output id="textureIndex" aria-live="polite"></output>
                     <button id="textureNext" type="button" aria-label="Next texture">›</button>
                 </div>
-                <section id="quickSelect" aria-labelledby="quickTitle" hidden>
-                    <h3 id="quickTitle">Quick select</h3>
-                    <div id="quickPresets"></div>
-                </section>
                 <div id="presetGrid"></div>
                 <div id="pages" hidden>
                     <button type="button" id="pageBack">Previous</button>
@@ -120,7 +116,7 @@
                     <button type="button" id="pageNext">Next</button>
                 </div>
                 <button type="button" id="applyBody" hidden>Apply body changes</button>
-                <div class="info"><span id="count"></span><button id="reset" hidden>Reset outfit</button><button id="labOpen" hidden>Face Lab</button><button id="partIds">Part IDs</button></div>
+                <div class="info"><span id="count"></span><button id="reset" hidden>Reset outfit</button><button id="partIds">Part IDs</button></div>
             </aside>
             <div id="viewport">
                 <div id="previewCover" aria-live="polite"><div class="preview-cover-card"><span class="preview-spinner" aria-hidden="true"></span><span id="previewCoverText">Preparing character…</span></div></div>
@@ -152,21 +148,6 @@
             <textarea id="fitReport" aria-label="Clothing report" readonly></textarea>
             <button id="fitSelect">Select all</button>
         </dialog>
-        <dialog id="faceLab" aria-labelledby="labHeading">
-    <header><div><small>LOCAL PREVIEW</small><h2 id="labHeading">Face Lab</h2></div><button id="labExit">Done</button></header>
-    <p id="labModel"></p>
-    <div class="labLine" id="labViews"><button data-view="face">Face</button><button data-view="upper">Upper body</button><button data-view="body">Full body</button></div>
-    <div class="sculpt"><label id="labLampRow">Daylight<span class="measurement" id="labLampValue"></span><input type="range" min="0" max="5" step="0.2" value="2.4" id="labLamp"></label></div>
-    <div class="labLine"><select id="labFilter" aria-label="Control group"><option value="Head">Head leads</option><option value="Accessories">Accessory leads</option><option value="new">Unmapped</option><option value="unknown">No notes or leads</option><option value="all">All controls</option><option value="notes">With notes</option></select><input id="labFind" type="search" placeholder="ID or label" aria-label="Search controls"></div>
-    <div class="labLine"><button id="labPrev" aria-label="Previous control">‹</button><select id="labChoice" aria-label="Control"></select><button id="labNext" aria-label="Next control">›</button></div>
-    <p id="labBase"></p><p id="labHint"></p>
-    <div class="sculpt"><label id="labRow">Preview offset<span class="measurement" id="labNumber"></span><input type="range" min="-50" max="50" value="0" id="labRange"></label></div>
-    <div class="labLine"><button id="labZero">Reset</button><button id="labLeft">↶ 30°</button><button id="labFront">Front</button><button id="labRight">30° ↷</button></div>
-    <div class="labLine"><input id="labNote" maxlength="90" placeholder="What moved? e.g. left cheek" aria-label="Observation"><button id="labSave">Save note</button></div>
-    <p id="labMsg" role="status"></p>
-    <details><summary>Model report · select and copy</summary><textarea readonly id="labReport" aria-label="Model report"></textarea><button id="labSelect">Select all</button></details>
-    <p>Done restores your original preview. Notes stay on this PC.</p>
-</dialog>
 <dialog id="partsDialog" class="glass" style="max-width:90vw;width:760px">
             <h2>Body and clothing IDs</h2>
             <p>VI:MP reports worn items only. Unknown slots show as zero. Select the report and press Ctrl+C.</p>
