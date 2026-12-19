@@ -4,9 +4,11 @@ Character creation and spawn selection by **Big Migs**.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-[Download 0.2.2](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.2.2/bm_appearance-v0.2.2.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.2.3](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.2.3/bm_appearance-v0.2.3.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build uses catalogue icons and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
+
+Standard VI:MP clients work without a custom launcher. BM Appearance automatically uses fresh outfit reads when available. With debug enabled, **Part IDs** also shows supported MetaPed components and base outfit snapshot status. Snapshots cannot restore a saved wardrobe.
 
 ## Roadmap
 
