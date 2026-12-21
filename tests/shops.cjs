@@ -32,7 +32,8 @@ dofile('client/shops.lua')
 assert(commands.bmUseDesk and not commands.bmdesk and not commands.bmsurvey and not commands.bmcheck and not commands.bmpoint and not commands.bmSurveyNext and not events['bm_appearance:surveyAction'])
 local S=BMStores
 for n,site in ipairs(S.sites) do
- pos=BMConfig.retail.desks[site.id] or site
+ pos=assert(BMConfig.retail.desks[site.id],site.id)
+ assert(pos==files['shared/desks.json'][site.id],site.id)
  local row={account_id=1,citizen_id=n,preset='test',wear={}}
  local offer,s,r=S.offer(1,row,stock,false)
  assert(offer and s==site and not offer.room,site.id)
@@ -48,6 +49,15 @@ for n,site in ipairs(S.sites) do
  pos={x=0,y=0,z=-2000}
  assert(not buy())
 end
+-- Simulate an upgrade with local configuration and one saved in-game edit.
+local a,b,c=S.sites[1].id,S.sites[2].id,S.sites[3].id
+local configured,saved={x=10,y=11,z=12},{x=20,y=21,z=22}
+BMConfig.retail.desks={[a]=configured,[b]=configured}
+kvp.bm_test_desks_v2={[a]=saved}
+dofile('shared/shops.lua')
+dofile('server/shops.lua')
+assert(BMConfig.retail.desks[a]==saved and BMConfig.retail.desks[b]==configured)
+assert(BMConfig.retail.desks[c]==files['shared/desks.json'][c])
 BMConfig.debug=true
 dofile('server/shops.lua')
 dofile('client/shops.lua')
@@ -55,7 +65,7 @@ assert(commands.bmsurvey and commands.bmcheck and commands.bmpoint and commands.
 print(#S.sites,'shop counters, purchases, repeat orders, ownership, outfits, distance and debug controls passed')
 `;
 try{
- const files=Object.fromEntries(['branches','retail','compatibility'].map(k=>['shared/'+k+'.json',require('../shared/'+k+'.json')]));
+ const files=Object.fromEntries(['branches','desks','retail','compatibility'].map(k=>['shared/'+k+'.json',require('../shared/'+k+'.json')]));
  fs.writeFileSync(file,'files='+lua(files)+'\ncatalogue='+lua(inventory)+'\n'+test);
  cp.execFileSync(process.argv[2]||'lua',[file],{stdio:'inherit'});
 }finally{fs.unlinkSync(file);fs.rmdirSync(tmp)}
