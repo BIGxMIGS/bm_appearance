@@ -4,9 +4,13 @@ Character creation and spawn selection by **Big Migs**.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-[Download 0.3.1](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.1/bm_appearance-v0.3.1.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.3.2](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.2/bm_appearance-v0.3.2.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
-Players can pick a character, customise their appearance and choose where to enter the world. The public build uses catalogue icons and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
+Players can pick a character, customise their appearance and choose where to enter the world. The public build includes local wardrobe thumbnails and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
+
+## Wardrobe thumbnails
+
+All 58 [Viced](https://viced.gg/style) image sheets are bundled in `ui/media`. The editor matches 3,970 catalogue entries to thumbnails, including clothing colours, hairstyles and tattoos. Items without matching artwork keep their category icons. No extra download or configuration is required.
 
 ## Shops and personal wardrobes
 
@@ -42,7 +46,7 @@ Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** o
 
 ## Install
 
-> **Upgrading to 0.3.1?** From v0.3.0, replace the resource files including the manifest and shared folder. Keep your existing config.lua. From older versions, merge your settings into the supplied config.lua to include the retail section. Keep your existing character data.
+> **Upgrading to 0.3.2?** From v0.3.0 or v0.3.1, replace the resource files including the manifest and the complete ui and shared folders. Keep your existing config.lua. From older versions, merge your settings into the supplied config.lua to include the retail section. Keep your existing character data.
 
 > **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource.
 

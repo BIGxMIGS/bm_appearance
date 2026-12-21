@@ -1015,7 +1015,7 @@ function matchesPed(item){
 // Sheet coordinates use 8 x 8 cells. A missing image keeps the category icon.
 const sheetLoads=new Map();
 function cardImage(art,item,models){
-    if(!document.documentElement.hasAttribute('data-media'))return;
+    if(models&&!document.documentElement.hasAttribute('data-media'))return;
     const cell=models?portraits[item.id]?.[0]:wardrobeArt[item.id];
     if(cell==null)return;
     const src='media/'+(models?'peds':'style')+'-'+Math.floor(cell/64)+'.webp';
