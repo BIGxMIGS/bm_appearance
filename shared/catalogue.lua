@@ -6,6 +6,7 @@ function BMConfig.loadWardrobe()
     local enabled={}
     local rows=json.decode(assert(LoadResourceFile(GetCurrentResourceName(),'shared/wardrobe.json')))
     for _,item in ipairs(rows) do
+        if item.group=='Tattoos' then item.slot='ink:'..item.id end
         if BMConfig.clothing[item.id] then enabled[#enabled+1]=item end
     end
     return enabled

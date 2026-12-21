@@ -15,7 +15,7 @@ See [INTEGRATION.md](INTEGRATION.md) for parameter formats, ownership rules, ret
 | Server exports | GetSelectedCharacter(source), RefreshInventory(source, citizenId) | Selected session only. Refresh dispatches bm_appearance:inventoryRefresh with the current ticket. Optional routing refresh uses GetPlayerRoutingBucket. |
 | Server adapter | CreatorList(owner), CreatorSave(change) | Optional trusted server exports replace the character queries and writes. They leave Creator's separate KVP resource settings intact. |
 | Language | GetPlayerLanguage(), GetResourceKvpString, SetResourceKvp | Optional VI:MP [launcher API proposal](https://github.com/VI-MP/VI-MP/pull/341) and device-local override via the creatorLanguage NUI callback. Missing language support falls back to English. |
-| Optional outfit reads | GetPlayerOutfitNow, GetPlayerOutfitComponents | [VI:MP #338](https://github.com/VI-MP/VI-MP/pull/338). Fresh batch verification and component inspection. Only outfit rows confirm variants. Individual edits retain the timing check. Older clients can use JdmActiveRead or the standard GetPlayerOutfit path. |
+| Optional outfit reads | GetPlayerOutfitNow, GetPlayerOutfitComponents | [VI:MP #338](https://github.com/VI-MP/VI-MP/pull/338). Fresh batch verification and component inspection. Only outfit rows confirm variants. Snapshot edits verify changed slots and protected parts against live reads. Older clients can use JdmActiveRead or the standard GetPlayerOutfit path. |
 | Optional diagnostics | GetPlayerOutfitRefs, JdmLookReport | [VI:MP #394](https://github.com/VI-MP/VI-MP/pull/394). Debug Part IDs reports whether a local base asset snapshot was captured. Tokens stay local and are discarded. Variation scans still require JdmLookReport. |
 
 The sections below include historical bindings and links to earlier versions. Refer to [client/main.lua](../client/main.lua), [shared/wear_slots.lua](../shared/wear_slots.lua) and [server/main.lua](../server/main.lua) for the bundled implementation.
@@ -29,7 +29,7 @@ The sections below include historical bindings and links to earlier versions. Re
 
 ## Implementation notes
 
-**Clothing.** The slot lookup answers which slot an item uses. A successful outfit read cannot prove that sleeves, arms or the torso render correctly. The creator uses single-piece writes and checks the reported outfit after a change. It does not call the full-outfit setter or a visual fit-test native.
+**Clothing.** The slot lookup answers which slot an item uses. A successful outfit read cannot prove that sleeves, arms or the torso render correctly. The creator uses single-piece writes and checks the reported outfit after a change. With fast loading enabled, the creator can replay a full validated outfit and verify the result using fresh native reads.
 
 **Textures.** Each arrow chooses another catalogue item ID for a matching style. It uses the same outfit writer. The counter is a position in that style's colour list. It is independent of the native variant field. [Client](../client/main.lua).
 

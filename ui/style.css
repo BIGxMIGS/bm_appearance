@@ -100,6 +100,10 @@ button[aria-pressed=true] .badge{background:var(--accent);padding:.18em .48em;bo
 #outfitSave[data-state="saving"]{color:#e7c296}
 #outfitSave[data-state="failed"]{color:var(--bm-accent)}
 #outfitSave:empty,#previewStatus:empty{display:none}
+#appearanceMessages{position:fixed;z-index:500;top:clamp(10px,2vh,28px);left:50%;transform:translateX(-50%);display:grid;justify-items:center;gap:.35em;width:max-content;max-width:min(520px,65vw);pointer-events:none;text-align:center;overflow-wrap:anywhere}
+#appearanceMessages #outfitSave:not(:empty){padding:.6em .92em;background:#16161af5;border-radius:.5em;margin:0}
+#appearanceMessages :not(:empty){box-shadow:0 4px 18px #0004}
+#appearanceMessages #previewStatus:not(:empty) + #outfitSave:not([data-state=failed]){display:none}
 .info{font-size:.92em;color:var(--muted);border-top:1px solid var(--line);padding-top:.7em}
 #editor #previewStatus:not(:empty){color:color-mix(in srgb,var(--bm-accent) 72%,white);background:#392720;border-left:3px solid var(--accent);padding:.6em .8em;border-radius:.35em;line-height:1.35;max-height:6.7em;overflow:auto;flex:none;user-select:text}
 #viewport{position:relative;min-width:0;display:flex;flex-direction:column;align-items:flex-end;padding:1.15em;gap:.8em;background:linear-gradient(#0005,transparent 18% 80%,#0006)}
@@ -125,6 +129,7 @@ dialog{max-width:min(420px,90vw)}
 dialog::backdrop{background:#0009}
 dialog footer{display:flex;justify-content:space-between}
 #app[aria-busy=true] button{pointer-events:none}
+#app[aria-busy=true] #presetGrid .modelChoice{pointer-events:auto;cursor:progress}
 @media(max-height:800px){.drawer{gap:.52em;padding:.78em}#characterForm header{padding:.72em}#identityPanel{padding-top:.6em}#editor .art{aspect-ratio:1.48}}
 @media(max-width:1000px){#editor{grid-template-columns:64px 310px 1fr;font-size:12px}#viewport{padding:.5em}.lens,.toolbar,#frames{gap:0}.hint{display:none}}
 
@@ -162,9 +167,6 @@ dialog footer{display:flex;justify-content:space-between}
 #fitVotes button{flex:1 0 auto}
 #editor #fitHint {color:#ecc3b0;font-size:.82em}
 .wardrobeCard {display:grid;position:relative;min-width:0}
-#presetGrid .favourite {position:absolute;right:.44em;top:.44em;display:grid;place-items:center;background:#141418ea;color:#eee;font-size:1.13em;border:0;border-radius:50%;width:1.75em;height:1.75em;min-height:0;padding:0}
-#presetGrid .favourite[aria-pressed=true]{color:color-mix(in srgb,var(--bm-accent) 72%,white)}
-#presetGrid .favourite:hover{background:#56382c}
 .fitTag {position:absolute;bottom:.32em;left:.38em;font-size:.72em;font-weight:650;padding:.18em .46em;border-radius:.36em;color:color-mix(in srgb,var(--bm-accent) 72%,white);background:#251e18f5}
 .fitTag[data-rating=fits]{color:#99e8c1;background:#10271e}
 .fitTag:is([data-rating=missing],[data-rating=clips]){color:color-mix(in srgb,var(--bm-accent) 72%,white);background:#30191b}
@@ -175,8 +177,10 @@ dialog footer{display:flex;justify-content:space-between}
 
 .colourChip{display:inline-block;width:.85em;height:.85em;border-radius:50%;border:1px solid #ffffff68;vertical-align:middle;margin-right:.38em}
 #wardrobeTools #stylePick{flex:1.35}
-#wardrobeTools #showPick{flex:1.25}
-@media(max-width:1350px){#wardrobeTools{display:grid;grid-template-columns:1fr 1fr}#wardrobeTools select{width:100%}}
+#editor #wardrobeTools{display:flex;flex-wrap:nowrap;min-width:0}
+#editor #wardrobeTools .pedChoice{flex:1 1 0;min-width:0;width:0}
+#editor #wardrobeTools #fitOpen{flex:none}
+@media(max-width:1350px){#editor #wardrobeTools .pedChoice{padding-inline:.5em 1.45em}}
 
 #wearing{position:absolute;right:1.15em;top:6em;z-index:2;width:clamp(175px,16vw,32%);max-height:calc(100% - 19em);display:flex;flex-direction:column;overflow:auto;background:#101115f2;border:1px solid var(--line);border-radius:.85em;box-shadow:0 8px 26px #0003;scrollbar-width:thin}
 #wearing header,#wearing footer,.layerRow{display:flex;align-items:center;gap:.42em;padding:.45em .72em}
@@ -325,8 +329,13 @@ dialog footer{display:flex;justify-content:space-between}
 .rosterOrbit button:hover{background:#ffffff20}
 #rosterPreview .identityCaption{right:calc(5% + 152px);pointer-events:none}
 .identityCaption h2{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
-#rosterFallback{display:none;position:absolute;inset:0;place-items:center;color:#e3e7ed;font-weight:600;
-    background:linear-gradient(#111925a6,#0b111bdb),radial-gradient(ellipse at center,#284159,#101820)}
+#rosterFallback{display:none;position:absolute;inset:0;place-items:center;color:#e3e7ed;font-weight:600;background:#151920}
+.room-live #rosterFallback{inset:50% auto auto 50%;transform:translate(-50%,-50%);background:#0d131ce6;
+    padding:.8em 1.2em;border:1px solid #ffffff26;box-shadow:0 5px 24px #0004;border-radius:14px;
+    display:none;grid-auto-flow:column;gap:.8em;white-space:nowrap;font-size:clamp(13px,1vw,16px)}
+.room-live #rosterFallback:before{content:"";width:1em;height:1em;border:2px solid #ffffff30;border-top-color:var(--bm-accent);
+    border-radius:50%;animation:roomSpin .8s linear infinite}
+@keyframes roomSpin{to{transform:rotate(360deg)}}
 .roster-covering #rosterFallback{display:grid}
 .rosterTools{position:absolute;right:4%;top:4%;display:flex;gap:7px}
 .rosterTools button{border:1px solid #ffffff28;background:#111721eb;color:#f4f6fc;font-size:13px;box-shadow:0 3px 14px #0002}
@@ -361,7 +370,6 @@ dialog footer{display:flex;justify-content:space-between}
     font-size:.84em;padding:.68em 1.7em .68em .65em;border-radius:.5em
 }
 #wardrobeTools #stylePickButton{flex:1.35}
-#wardrobeTools #showPickButton{flex:1.25}
 #wardrobeTools .pedChoice[aria-expanded=true],#fitBox .pedChoice[aria-expanded=true]{border-color:var(--accent)}
 @media(max-width:1350px){#wardrobeTools .pedChoice{width:100%}}
 
@@ -385,3 +393,86 @@ html:not([data-debug]) :is(#partIds,#fitOpen,#fitBox,#partsDialog,#fitDialog){di
 html:not([data-media]) #pedArtButton{display:none}
 html:not([data-media]) #pedFilters{grid-template-columns:1fr 1.25fr auto}
 html:not([data-media]) #mapCanvas{background-color:#172636;background-image:linear-gradient(#a2bbcf19 1px,transparent 1px),linear-gradient(90deg,#a2bbcf19 1px,transparent 1px),radial-gradient(ellipse at center,#244157,transparent 65%);background-size:5% 3.84615%,5% 3.84615%,100% 100%}
+
+#editor #presetGrid .basketToggle{
+ position:absolute;right:.6em;top:.6em;z-index:2;display:grid;place-items:center;
+ font-size:1.13em;width:1.59em;height:1.59em;min-height:0;padding:0;
+ color:white;background:#14161c;border:0;border-radius:50%;box-shadow:0 1px 5px #0007;
+}
+#editor #presetGrid .basketToggle:hover{background:#353944}
+#editor #presetGrid .basketToggle svg{width:1.05em;height:1.05em;stroke-width:2;pointer-events:none}
+#editor #presetGrid .basketToggle .basketAction{
+ position:absolute;top:-.15em;right:-.15em;width:.85em;height:.85em;
+ color:#56f99a;background:#14161c;border-radius:50%;stroke-width:4;
+}
+#editor #presetGrid .basketToggle[aria-pressed=true] .basketAction{color:#ff616b}
+#wearStyleLine{display:flex;align-items:center;gap:.38em;background:#211f22;padding:.32em .58em;border-radius:.65em;font-size:.92em}
+#wearStyleLine strong{flex:1}
+#wearStyleIndex{min-width:5em;text-align:center}
+#editor #wearStyleLine button{color:var(--accent);background:#ffffff0e;font-size:1.55em;padding:.12em .42em;line-height:1em}
+
+/* Optional combined arrival page */
+#mapPins button{min-height:0}
+#mapPins button::before{content:"";position:absolute;left:50%;top:50%;height:2px;width:max(0px,calc(var(--leader,0px) - 14px));transform-origin:left;transform:rotate(var(--direction,0rad)) translateX(13px);background:#ffffffe0;pointer-events:none;z-index:-1}
+#app.joint.roster{padding-inline:3.25vw}
+.joint.roster :is(.masthead,.status,#picker){width:min(1660px,100%)}
+.joint #picker{--slots:clamp(292px,28vw,425px);grid-template-columns:var(--slots) max(330px,calc((100% - 2 * var(--slots)) * .75)) minmax(0,1fr);height:min(80vh,900px)}
+.joint #picker>.arrival{padding-inline:clamp(16px,1.75vw,32px)}
+.joint #spawn{width:100%;height:100%;grid-template-columns:100%;grid-template-rows:minmax(0,1fr) auto;border:none;border-radius:0;box-shadow:none;min-width:0}
+.joint #mapViewport{grid-row:1;border-bottom:1px solid #ffffff1a;background:#181b20}
+.joint #mapPins button{width:27px;height:27px;font-size:11px}
+.joint .mapCaption{display:none}
+.joint #mapCanvas img{filter:saturate(1.12) brightness(2.1)}
+.joint #mapCanvas img{mask-image:linear-gradient(90deg,transparent,black 8%,black 92%,transparent)}
+.joint #mapPins{z-index:2}
+.joint #spawn .arrival{padding:clamp(11px,1.8vh,21px) clamp(12px,1.4vw,25px);gap:clamp(7px,1.3vh,14px)}
+.joint #spawn :is(.arrivalActions,#spawnCharacter,.arrivalHead .arrivalKicker){display:none}
+.joint #spawn h1{font-size:clamp(21px,2vw,32px);margin:0}
+.joint #spawnGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:clamp(38px,4.7vh,49px);max-height:clamp(130px,17vh,168px);gap:clamp(4px,.7vh,8px)}
+.joint #spawnGrid button{padding:0 .6em;gap:.5em;min-height:0;border-radius:10px;min-width:0}
+.joint #spawnGrid button:last-child:nth-child(odd){grid-column:1/-1}
+.joint #spawnGrid .arrivalDetail{display:none}
+.joint #spawnGrid .arrivalNumber{font-size:11px;width:2.3em;height:2.3em}
+.joint #spawnGrid .arrivalInfo{min-width:0;display:flex;align-items:baseline;gap:.5em;flex:1}
+.joint #spawnGrid :is(.arrivalName,.arrivalDetail){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.joint #spawnGrid .arrivalName{font-size:clamp(12px,1vw,16px);flex-shrink:0;max-width:100%}
+.joint #spawnGrid .arrivalDetail{font-size:12px;margin-left:auto}
+.joint #spawnGrid [data-destination="__last"] .arrivalNumber{font-size:18px;width:1.4em;height:1.4em}
+.joint #rosterPreview{border-inline:1px solid #ffffff1a}
+.joint #rosterPreview .identityCaption{right:calc(5% + 145px);bottom:4%}
+.joint .rosterOrbit{bottom:4%}
+.joint #rosterScene{inset:10% 4% 16%}
+.joint .identityCaption h2{font-size:clamp(21px,2vw,36px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.joint #rosterPreview:has(#characterBio:not([hidden]):not(:empty)) #rosterScene{bottom:23%}
+@media(max-width:1160px){
+    .joint #picker{grid-template-columns:31% minmax(0,33fr) minmax(0,36fr)}
+    .joint #spawnGrid{grid-template-columns:100%;grid-auto-rows:34px;gap:4px;max-height:224px}
+    .joint #rosterPreview .identityCaption{right:4%;bottom:4%}
+    .joint .rosterOrbit{bottom:calc(4% + 55px)}
+    .joint #rosterScene{bottom:24%}
+    .joint #spawnGrid .arrivalDetail{display:none}
+    .joint #slotGrid button{padding:.25em .5em;gap:.45em}
+    .joint .rosterTools button{padding:.6em}
+}
+@media(max-height:700px){
+    .joint #spawnGrid button{min-height:34px}
+    .joint #rosterScene{top:13%}
+}
+
+
+#editor :is(.drawer,#presetGrid,#sections,#categoryRail,#groups,#layers){overflow-anchor:none;scroll-behavior:auto}
+
+/* A single continuous rail for each layer, with a gap between sets. */
+#categoryRail #groups button[data-layer],#layers .layerRow[data-layer]{position:relative}
+#categoryRail #groups button[data-layer][aria-pressed=true]{box-shadow:none}
+#categoryRail #groups button[data-layer]::before,#layers .layerRow[data-layer]::before{
+    content:"";position:absolute;pointer-events:none;left:0;width:3px;
+    top:var(--rail-start,-.24em);bottom:var(--rail-end,0px);background:var(--accent);
+    border-radius:var(--rail-top,0px) var(--rail-top,0px) var(--rail-bottom,0px) var(--rail-bottom,0px)
+}
+#editor .layerStart{--rail-start:.34em;--rail-top:3px}
+#editor .layerEnd{--rail-end:.34em;--rail-bottom:3px}
+#layers .layerRow[data-layer]::before{left:.32em}
+#layers .layerRow[data-layer]{padding-left:1em}
+#layers .wornPrefix{color:var(--accent);font-weight:600}
+#layers .layerRow[data-layer] .layerKind{white-space:normal;line-height:1.24}

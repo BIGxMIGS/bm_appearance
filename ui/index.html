@@ -9,6 +9,8 @@
     <script src="wardrobe-art.js" defer></script>
     <script src="../lang/languages.js" defer></script>
     <script src="app.js" defer></script>
+    <link rel="stylesheet" href="retail.css">
+    <script src="retail.js" defer></script>
 </head>
 <body>
     <main id="app" hidden>
@@ -62,11 +64,15 @@
         </section>
 
         <section id="editor" hidden>
+            <div id="appearanceMessages">
+                <p id="previewStatus" aria-live="polite"></p>
+                <small id="outfitSave" role="status"></small>
+            </div>
             <nav id="sections" aria-label="Character creator"></nav>
             <nav id="categoryRail" aria-label="Creator categories" hidden></nav>
             <aside class="drawer">
                 <form id="characterForm">
-                    <header><div class="monogram">BM</div><div><div class="brandline"><span translate="no" data-server></span> &nbsp; / &nbsp; <span id="editorSlot"></span></div><h1 id="editorTitle"></h1><p id="look"></p><small id="outfitSave" role="status"></small></div></header>
+                    <header><div class="monogram">BM</div><div><div class="brandline"><span translate="no" data-server></span> &nbsp; / &nbsp; <span id="editorSlot"></span></div><h1 id="editorTitle"></h1><p id="look"></p></div></header>
                     <div id="identityPanel">
                         <fieldset id="identity"><label>First name<input name="first_name" maxlength="24" minlength="2" autocomplete="off" required></label>
                         <label>Last name<input name="last_name" maxlength="24" minlength="2" autocomplete="off" required></label></fieldset>
@@ -74,10 +80,9 @@
                     </div>
                 </form>
                 <div class="bar"><h2 id="choices"></h2><button id="random">Shuffle</button></div>
-                <small id="uniformNote" hidden>Applies the shirt, trousers and boots. You can add the badge separately.</small>
+                <small id="uniformNote" hidden>Preview the configured uniform. Finish to keep it.</small>
                 <button type="button" id="uniformBadge" hidden>Add badge</button>
                 <small id="tintNote" hidden>VI:MP can equip a colour without changing how the hair looks.</small>
-                <p id="previewStatus" aria-live="polite"></p>
                 <button id="wearSolo" type="button" hidden></button>
                 <div id="groups"></div>
                 <input id="filter" type="search" placeholder="Search by name or colour" aria-label="Search catalogue">
@@ -90,12 +95,6 @@
                 <div id="wardrobeTools" hidden>
                     <select id="stylePick" aria-label="Style"></select>
                     <select id="shadePick" aria-label="Colour family" title="Approximate colour family"></select>
-                    <select id="showPick" aria-label="Show pieces">
-                        <option value="all">All pieces</option><option value="stars">Favourites</option>
-                        <option value="reported">Reported (17)</option><option value="extra">Also check (5)</option>
-                        <option value="new">Unrated</option><option value="fits">Fits</option>
-                        <option value="issues">Missing / clips</option><option value="unsure">Unsure</option>
-                    </select>
                     <button id="fitOpen" type="button" aria-pressed="false">Clothing Lab</button>
                 </div>
                 <div id="fitBox" hidden>
@@ -103,24 +102,30 @@
                     <p id="fitHint"></p>
                     <div id="fitVotes"></div>
                 </div>
-                <div id="textureLine" hidden>
+                <div id="pieceOptions"><div id="textureLine" hidden>
                     <div><strong>Textures</strong><span><i id="textureChip"></i><span id="textureName"></span></span></div>
                     <button id="texturePrev" type="button" aria-label="Previous texture">‹</button>
                     <output id="textureIndex" aria-live="polite"></output>
                     <button id="textureNext" type="button" aria-label="Next texture">›</button>
                 </div>
-                <div id="presetGrid"></div>
+                <div id="wearStyleLine" hidden>
+                    <strong>Wear style</strong>
+                    <button type="button" id="wearPrev" aria-label="Previous wear style">‹</button>
+                    <output id="wearStyleIndex" aria-live="polite"></output>
+                    <button type="button" id="wearNext" aria-label="Next wear style">›</button>
+                </div>
+                </div><div id="presetGrid"></div>
                 <div id="pages" hidden>
                     <button type="button" id="pageBack">Previous</button>
                     <span id="pagePosition"></span>
                     <button type="button" id="pageNext">Next</button>
                 </div>
                 <button type="button" id="applyBody" hidden>Apply body changes</button>
-                <div class="info"><span id="count"></span><button id="reset" hidden>Reset outfit</button><button id="partIds">Part IDs</button></div>
+                <div class="info"><span id="count"></span><button id="reset" hidden>Reset outfit</button><button type="button" id="reloadModel" hidden title="Recreate the preview with your current outfit">Reload model</button><button id="partIds">Part IDs</button></div>
             </aside>
             <div id="viewport">
                 <div id="previewCover" aria-live="polite"><div class="preview-cover-card"><span class="preview-spinner" aria-hidden="true"></span><span id="previewCoverText">Preparing character…</span></div></div>
-                <div class="toolbar"><button id="back">Back</button><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="compare">Before</button><button form="characterForm" type="submit" id="saveCharacter">Finish →</button></div>
+                <div class="toolbar"><button id="bmTools" type="button">Studio</button><button id="back">Back</button><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="compare">Before</button><button form="characterForm" type="submit" id="saveCharacter">Finish →</button></div>
                 <aside id="wearing" hidden aria-label="Wearing">
                     <header><strong>Wearing</strong><span id="layerCount"></span>
                         <button id="foldWearing" aria-label="Toggle wearing panel">−</button></header>
@@ -136,8 +141,8 @@
                     <div id="frames">
                         <button data-frame="face">Face</button><button data-frame="upper">Upper body</button><button data-frame="legs">Legs</button><button data-frame="feet">Feet</button><button data-frame="body">Full body</button>
                     </div>
-                    <div class="lens"><button id="turnLeft" aria-label="Rotate left">↶</button><button id="turnRight" aria-label="Rotate right">↷</button><label title="Local daylight only. Zero restores world time.">Daylight<input id="light" type="range" min="0" max="5" step=".1" value="2.4"></label>
-                    <label>Zoom<input id="zoom" type="range" min=".7" max="1.6" step=".05" value="1"></label><button id="homeCamera">Reset view</button></div>
+                    <div class="lens"><button id="turnLeft" aria-label="Rotate left">↶</button><button id="turnRight" aria-label="Rotate right">↷</button><label title="Character light brightness. Set to zero to turn off.">Light<input id="light" type="range" min="0" max="5" step=".1" value="2.4"></label>
+                    <label>Zoom<input id="zoom" type="range" min=".7" max="1.6" step=".01" value="1.24"></label><label id="bmOrbitRow" hidden>Camera angle<input id="bmOrbit" type="range" min="-180" max="180" step="1" value="0"><output id="bmDegrees" for="bmOrbit">0°</output></label><button id="homeCamera">Reset view</button></div>
                 </div>
                 <div class="hint">Drag to rotate &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Ctrl + Z to undo</div>
             </div>
@@ -148,6 +153,7 @@
             <textarea id="fitReport" aria-label="Clothing report" readonly></textarea>
             <button id="fitSelect">Select all</button>
         </dialog>
+
 <dialog id="partsDialog" class="glass" style="max-width:90vw;width:760px">
             <h2>Body and clothing IDs</h2>
             <p>VI:MP reports worn items only. Unknown slots show as zero. Select the report and press Ctrl+C.</p>
@@ -168,7 +174,8 @@
         </dialog>
         <dialog id="archiveDialog" class="glass">
             <h2 id="removeTitle"></h2>
-            <p>This removes the character from play. Its slot stays reserved and its saved appearance is retained.</p>
+            <p id="archiveWarning">This removes the character from play. Its slot stays reserved and its saved appearance is retained.</p>
+            <p id="deleteWarning" hidden>This permanently deletes the character, saved appearance, wardrobe and last location. The slot will be free to use. This cannot be undone.</p>
             <footer><button class="secondary" id="cancelRemove">Cancel</button><button id="confirmRemove">Remove character</button></footer>
         </dialog>
         <section id="spawn" hidden aria-label="Select your arrival point">
@@ -190,5 +197,6 @@
         </section>
         <p id="status" class="status" role="status" aria-live="polite"></p>
     </main>
+<dialog id="bmPanel"><header><strong id="bmTitle"></strong><button id="bmClose" type="button">Close</button></header><div id="bmContent"></div></dialog>
 </body>
 </html>
