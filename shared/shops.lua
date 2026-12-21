@@ -7,6 +7,10 @@ local data=load('retail')
 BMStores.data=data
 BMStores.reviews=load('compatibility')
 BMStores.sites=load('branches')
+-- A local config overrides the packaged survey. The server applies saved edits last.
+for id,point in pairs(load('desks')) do
+    if cfg.desks[id]==nil then cfg.desks[id]=point end
+end
 for id,zone in pairs(cfg.tattooZones) do data.zones[id]=zone end
 function BMStores.price(id)
     local n=data.prices[id]

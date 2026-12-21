@@ -4,7 +4,7 @@ Character creation and spawn selection by **Big Migs**.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-[Download 0.3.0](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.0/bm_appearance-v0.3.0.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.3.1](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.1/bm_appearance-v0.3.1.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build uses catalogue icons and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
 
@@ -18,7 +18,9 @@ All **113 shop locations** are enabled in creator mode. The [branch list](shared
 
 **Economy** — Each character starts with 25,000 in simulated shop funds. Purchases, outfit sets and shop balances persist in resource key-value storage. The supplied shop does not debit a framework wallet. Keep the resource name unchanged and back up both the database and resource storage before upgrading.
 
-All 113 branches passed simulated counter, checkout, ownership and distance checks. Counter positions and clothing fit still need in-game verification on your server.
+**All 113 hand-placed counters are included** in [shared/desks.json](shared/desks.json). Fresh installs use these coordinates automatically. A branch entry in `retail.desks` overrides the supplied position. Counters saved in game take priority over both. With debug tools and the counter permission enabled, use `/bmdesk reset BRANCH_ID` near a branch to remove its saved override.
+
+All 113 counters passed simulated checkout, ownership and distance checks. Check interaction points in game if you use custom interiors.
 
 ## Faster outfit loading
 
@@ -40,7 +42,7 @@ Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** o
 
 ## Install
 
-> **Upgrading to 0.3.0?** Use the supplied config.lua and merge your settings into it. The new retail section is required. Keep your existing character data.
+> **Upgrading to 0.3.1?** From v0.3.0, replace the resource files including the manifest and shared folder. Keep your existing config.lua. From older versions, merge your settings into the supplied config.lua to include the retail section. Keep your existing character data.
 
 > **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource.
 

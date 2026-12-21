@@ -7484,6 +7484,7 @@ BMConfig.retail = {
     -- Store sprites from the game's blip_data texture dictionary.
     sprites={clothing=0x3B82B0C7,ink=0xB634C66C,salon=0x93B89D7C,shoe=0x65FAEDAD,souvenir=0x12AEEFFD},
     -- One interaction per branch. /bmdesk records the player position at the till.
+    -- Optional overrides for shared/desks.json. Saved in-game counters take priority.
     desks={}, -- ['CLOTHING_DN_25_SG14934']={x=...,y=...,z=...,radius=2.5}
     rooms={}, -- optional wardrobe only point per shop
     deskRadius=2.5, -- precise points, in metres
