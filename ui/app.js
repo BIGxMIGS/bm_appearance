@@ -7,7 +7,16 @@ let active;
 let selected;
 let editing;
 let presets = [];
-let spawns = [];
+let spawns = [], destinations = [];
+const combined=()=>options.spawnSelector&&options.combinedSelector;
+function layoutPicker(){
+    const joint=!!combined();
+    $('app').classList.toggle('joint',joint);
+    if(joint)$('picker').append($('spawn'));
+    else $('status').before($('spawn'));
+    $('spawn').hidden=!joint;
+    $('continue').firstChild.textContent=joint||!options.spawnSelector?'Enter city ':'Choose spawn ';
+}
 let options={maxCharacters:5,categories:{}};
 function configureInterface(settings){
     options=settings;
@@ -18,7 +27,7 @@ function configureInterface(settings){
     $('description').parentElement.hidden=!options.showDescription;
     $('characterBio').hidden=!options.showDescription;
     $('editAppearance').hidden=!options.allowReEdit;
-    if(!options.spawnSelector)$('continue').firstChild.textContent='Enter city ';
+    layoutPicker();
     $('slotGrid').style.setProperty('--rows',Math.min(options.maxCharacters,5));
 }
 
@@ -46,6 +55,7 @@ const measures = [
 const bodyOf = row => Array.isArray(row?.body) ? row.body.slice() : [...Array(36).fill(0),100];
 let bodyReady=false, bodyMode, bodyControls, body=bodyOf(), sendingBody, queuedBody;
 function updateBody(){
+    BM.draft();
     queuedBody=body.slice();
     $('applyBody').textContent=rows.get(editing)?.preset===previewed?'Apply body changes':'Finish to save this body';
     if($('outfitSave').textContent===creatorLocale.translate('Body saved'))outfitStatus();
@@ -127,7 +137,8 @@ function drawBody(){
         button.replaceChildren(symbol(categoryIcon(name)),span('categoryLabel',name));
         return button;
     }));
-    grid.replaceChildren(...regions[group].map(n=>{
+    const visible=regions[group].filter(n=>BM.visible(n));
+    grid.replaceChildren(...visible.map(n=>{
         const label=document.createElement('label'),slider=document.createElement('input');
         const output=span('measurement','');
         const show=()=>output.textContent=body[n-1]+(n===37?'%':'');
@@ -150,7 +161,7 @@ function drawBody(){
     const savedModel=rows.get(editing)?.preset===previewed&&!!previewed;
     $('applyBody').textContent=savedModel?'Apply body changes':'Finish to save this body';
     $('applyBody').disabled=!savedModel||!!comparison||locked();
-    $('count').textContent='36 controls + size';
+    $('count').textContent=visible.length+' available here';
     $('random').textContent='Reset body';
     $('random').disabled=!!comparison||!previewed||locked();
     $('random').onclick=()=>{
@@ -161,11 +172,12 @@ function drawBody(){
 const underwearGroups=['Bras','Briefs'];
 const onePieceGroups=['Dresses','Mini dresses','One-pieces'];
 const sections = {
+    Outfits:['Work'],
     Appearance: ['Women','Men'],
     Body: [],
     'Hair & style': ['Hair','Hair colour','Facial hair','Beard colour','Brows','Chest hair'],
     Details: ['Makeup','Nails','Tattoos'],
-    Clothing: ['Tops','Shirts','Sweatshirts','Hoodies','Jackets','Vests',...onePieceGroups,'Leggings','Trousers','Shorts','Skirts',...underwearGroups,'Shoes','Socks'],
+    Clothing: ['Bras','Tank tops','Tops','Shirts','Sweatshirts','Hoodies','Jackets','Vests',...onePieceGroups,'Briefs','Leggings','Trousers','Shorts','Skirts','Socks','Shoes'],
     Accessories: ['Hats','Helmets','Masks','Glasses','Headphones','Necklaces','Watches','Bracelets','Rings','Earrings','Gloves','Bags']
 };
 const values = obj => Object.values(obj || {});
@@ -178,7 +190,9 @@ function byId(items,id){
     return indices.get(items).get(id);
 }
 const model=id=>byId(presets,id);
-const piece=id=>byId(catalogue,id);
+// Saved NPC pieces participate in slot checks without becoming purchasable shop entries.
+let savedPieces={},fastLoad=false,resetLook;
+const piece=id=>byId(catalogue,id) || (Object.hasOwn(savedPieces,id)?savedPieces[id]:undefined);
 const allowed = item => !item.unavailable && !rules.disabled[item.id] && !rules.disabled[item.group];
 
 let destination;
@@ -199,6 +213,7 @@ function setPreviewCover(visible, message = 'Preparing character…') {
 function show(view) {
     closePedMenu();
     for (const id of ['loading', 'picker', 'editor', 'spawn']) $(id).hidden = id !== view;
+    if(view==='picker'&&combined())$('spawn').hidden=false;
     $('app').classList.toggle('roster',view==='picker');
     if (view !== 'picker') $('app').classList.remove('roster-covering');
     $('app').classList.toggle('studio', view === 'editor');
@@ -252,6 +267,7 @@ function span(css, text) {
 }
 
 async function selectSlot(slot) {
+    $('app').classList.remove('room-live');
     selected = slot;
     for (const card of $('slotGrid').children) card.setAttribute('aria-pressed', String(Number(card.dataset.slot) === slot));
     $('removeSlot').disabled = !rows.has(slot) || rows.get(slot).archived;
@@ -261,6 +277,11 @@ async function selectSlot(slot) {
     $('editAppearance').textContent = !rules.editing && rows.get(slot)?.preset ? 'Preview character' : 'Edit appearance';
     const row=rows.get(slot);
     const valid=row&&!row.archived;
+    if(combined()){
+        drawSpawn(valid?row:null);
+        if(valid&&row.preset&&!destination)$('continue').disabled=true;
+        $('continue').firstChild.textContent=valid&&!row.preset?'Choose an appearance ':'Enter city ';
+    }
     $('citizenLabel').textContent=valid?'CITIZEN ID  /  '+row.citizen_id:'';
     $('characterName').textContent=valid?row.first_name+' '+row.last_name:'';
     $('characterBio').textContent=valid?row.description||'':'';
@@ -272,7 +293,8 @@ async function selectSlot(slot) {
         return;
     }
     $('rosterFallback').textContent='Loading character…';
-    const result=await scene('preview',{preset:row.preset,body:row.body,hair:row.hair,styles:row.styles,wear:row.wear,frame:'body',reposition:true});
+    const result=await scene('preview',{preset:row.preset,outfit:row.outfit,citizen_id:row.citizen_id,revision:row.revision,body:row.body,hair:row.hair,styles:row.styles,wear:row.wear,frame:'body',reposition:true,roster:true});
+    $('app').classList.remove('room-live');
     if(result.ok) $('app').classList.remove('roster-covering');
     else {
         $('rosterFallback').textContent='Preview unavailable';
@@ -318,6 +340,7 @@ async function picker() {
 }
 
 async function loadSlots(preferred, toSpawn = false) {
+    $('loading').querySelector('h1').textContent='Loading characters';
     show('loading');
     $('retry').hidden = true;
     for (let attempt = 0; attempt < 15; attempt++) {
@@ -358,13 +381,10 @@ function outfitSex(){
 function workOutfits(){
     const sex=outfitSex();
     if(!sex||!catalogue.length||wardrobeUnavailable)return [];
-    const pieces=catalogue.filter(i=>i.uniform==='police'&&i.sex===sex);
-    const parts=['Shirts','bottom','Shoes'].map(slot=>pieces.find(i=>i.slot===slot));
-    if(!parts.every(i=>i&&allowed(i)))return [];
-    const male=sex===1;
-    return [{group:'Work',id:male?'police-male':'police-female',sex,parts,
-        portrait:male?'npc-6c2387a40935ebee':'npc-8c80750d8e0785fb',
-        label:male?'Police - Male':'Police - Female',kind:'Apply uniform'}];
+    return values(rules.uniforms).filter(u=>u.sex===sex).map((u,n)=>({
+        group:'Work',id:'uniform-'+sex+'-'+n,sex,parts:values(u.parts).map(piece),
+        portrait:sex===1?'npc-6c2387a40935ebee':'npc-8c80750d8e0785fb',label:u.label,kind:'Apply uniform'
+    })).filter(u=>u.parts.length&&u.parts.every(i=>i&&allowed(i)&&(!i.sex||i.sex===sex)));
 }
 function uniformBadge(){
     if(category!=='Outfits'||locked())return;
@@ -382,7 +402,7 @@ function tryUniform(set){
     const next={...wear};
     for(const [key,id] of Object.entries(next)){
         const item=piece(id);
-        if(item&&['Base','Tank','Outer','Bottoms','Shoes','Badge'].includes(wearKey(item)))delete next[key];
+        if(item&&['Base','Tank','Mid','Outer','Bottoms','Leggings','Dress','Shoes','Badge'].includes(wearKey(item)))delete next[key];
     }
     // Keep outer layers off even when the underlying model wears a jacket by default.
     for(const code of ['B82D0DBA','70D4BE6A','690FFEE0','E06D30CE','485EE834','AC641C9A',
@@ -393,12 +413,13 @@ function tryUniform(set){
     }
     run(()=>changeLook(targetPreset,next,true,body,set));
 }
-const selectableModel=item=>!item.savedOnly && allowed(item);
+const selectableModel=item=>!item.savedOnly && allowed(item) && !(item.starterBody && rules.disabled[item.portrait]);
 function listChoices() {
     if(category==='Outfits')return workOutfits();
     if (category === 'Appearance') return presets.filter(selectableModel);
     const sex = model(targetPreset).group === 'Men' ? 1 : 2;
-    return catalogue.filter(item => !item.uniform && sections[category].includes(item.group) && !unavailableCosmetics[item.id] && allowed(item) && (!item.sex || item.sex === sex));
+    return catalogue.filter(item => (sex!==2 || !['Chest hair','Beard colour'].includes(item.group)) && BM.show(item) && !item.uniform && sections[category].includes(item.group) && !unavailableCosmetics[item.id] && allowed(item) && (!item.sex || item.sex === sex))
+        .map(i=>i.slot==='Tank'?{...i,group:'Tank tops'}:i);
 }
 
 const icons = {
@@ -439,7 +460,7 @@ const icons = {
     Earrings:'M6 6a2 2 0 1 0 0-4 2 2 0 1 0 0 4Zm0 2q-7 12 0 13Q13 20 6 8ZM18 6a2 2 0 1 0 0-4 2 2 0 1 0 0 4Zm0 2q-7 12 0 13 7-1 0-13Z',
     Looks:'M4 3h16v18l-8-5-8 5Z'
 };
-const categoryIcon=key=>({Women:'Appearance',Men:'Appearance',Tops:'Clothing',Trousers:'bottom',Glasses:'Accessories',
+const categoryIcon=key=>({Women:'Appearance',Men:'Appearance','Tank tops':'Clothing',Tops:'Clothing',Trousers:'bottom',Glasses:'Accessories',
     Hair:'Hair & style','Hair colour':'Hair & style','Facial hair':'Appearance',Brows:'Appearance',
     Build:'Body',Chest:'Body',Torso:'Clothing',Arms:'Gloves',Legs:'bottom','Chest hair':'Body'})[key]||key;
 function symbol(key){
@@ -458,18 +479,41 @@ const locked=()=>$('editor').classList.contains('readonly');
 const same=(a,b)=>a.id===b.id && JSON.stringify(a.styles)===JSON.stringify(b.styles) && String(a.body)===String(b.body) && JSON.stringify(a.wear)===JSON.stringify(b.wear);
 // Read game layers separately from the player's catalogue selections.
 let wearingSerial=0, wearingTimer, wearingFolded=false;
-const outerOrder=['Coat','Jacket','Vest','Gilet','Dress','Hoodie','Sweatshirt','Shirt','T-shirt','Tank top','Trousers','Shorts','Skirt','Leggings','Bra','Underwear'];
+const wornGroups={
+    Bra:'Bras',Underwear:'Briefs','Tank top':'Tank tops','T-shirt':'Tops',Shirt:'Shirts',
+    Hoodie:'Hoodies',Sweatshirt:'Sweatshirts',Coat:'Jackets',Jacket:'Jackets',Vest:'Vests',Gilet:'Vests',
+    Dress:'Dresses',Bodysuit:'One-pieces',Swimsuit:'One-pieces','Full outfit':'One-pieces',Costume:'One-pieces',
+    Leggings:'Leggings',Trousers:'Trousers',Shorts:'Shorts',Skirt:'Skirts',Socks:'Socks',Shoes:'Shoes',Boots:'Shoes'
+};
+function wornLayer(row){
+    const item=piece(row.id);
+    const k=item?.slot==='Tank'?'Tank tops':sections.Clothing.includes(item?.group)?item.group:wornGroups[row.kind];
+    if(!k)return {rank:99};
+    return clothingInfo(k);
+}
+function linkLayers(nodes){
+    nodes.forEach((el,i)=>{
+        const key=el.dataset.layer;
+        if(!key)return;
+        el.classList.toggle('layerStart',nodes[i-1]?.dataset.layer!==key);
+        el.classList.toggle('layerEnd',nodes[i+1]?.dataset.layer!==key);
+    });
+}
 function updateWearing(){
     const serial=++wearingSerial;
     clearTimeout(wearingTimer);
     const panel=$('wearing');
-    panel.hidden=!['Clothing','Accessories','Outfits'].includes(category)||locked()||!catalogue.length;
+    const ink=!!rules?.retail?.ink;
+    panel.querySelector('header strong').textContent=ink?'Applied tattoos':'Wearing';
+    panel.setAttribute('aria-label',ink?'Applied tattoos':'Wearing');
+    panel.hidden=!ink&&!['Clothing','Accessories','Outfits'].includes(category)||locked()||!catalogue.length;
     if(panel.hidden)return;
     $('layerBody').hidden=wearingFolded;
     $('foldWearing').textContent=wearingFolded?'+':'−';
     $('foldWearing').setAttribute('aria-expanded',String(!wearingFolded));
     $('layerUndo').disabled=!past.length||!!comparison;
     if(wearingFolded)return;
+    if(ink)return BM.appliedTattoos();
     $('clearLayers').disabled=true;
     $('layers').inert=true;
     if(!previewed||previewed!==targetPreset){
@@ -485,17 +529,23 @@ function updateWearing(){
             if(serial!==wearingSerial)return;
             if(!result.ok)throw Error();
             const rows=values(result.layers);
-            const rank=row=>outerOrder.includes(row.kind)?outerOrder.indexOf(row.kind):99;
+            const rank=row=>wornLayer(row).rank;
             const known=rows.filter(r=>r.kind).sort((a,b)=>rank(a)-rank(b)||a.kind.localeCompare(b.kind));
             const unknown=rows.filter(r=>!r.kind);
             const removable=known.filter(r=>r.removable);
             $('layerCount').textContent=known.length;
             const list=$('layers'),scroll=list.scrollTop;
-            list.replaceChildren(...known.map(row=>{
+            const lines=known.map(row=>{
                 const line=document.createElement('div');
                 line.className='layerRow';
                 const text=span('layerText','');
-                text.append(span('layerKind',row.kind),span('layerName',row.label||'Original outfit'));
+                const {tag,prefix}=wornLayer(row);
+                const kind=span('layerKind',row.kind);
+                if(tag){
+                    line.dataset.layer=tag;
+                    kind.prepend(span('wornPrefix',prefix+': '));
+                }
+                text.append(kind,span('layerName',row.label||'Original outfit'));
                 text.title=(row.label||row.kind)+(options.debug?' / '+row.id:'');
                 const remove=control('×',false,()=>removeLayers([row]));
                 remove.disabled=!!comparison||!row.removable;
@@ -503,11 +553,13 @@ function updateWearing(){
                 remove.setAttribute('aria-label',remove.title);
                 line.append(text,remove);
                 return line;
-            }));
+            });
+            linkLayers(lines);
+            list.replaceChildren(...lines);
             if(!known.length)list.append(span('layerName',rows.length?'No recognised garments':'Waiting for outfit…'));
             list.inert=false;
             list.scrollTop=scroll;
-            $('unmapped').hidden=!unknown.length;
+            $('unmapped').hidden=!options.debug||!unknown.length;
             $('unknownCount').textContent='Unidentified · '+unknown.length+' protected';
             $('unknownList').textContent=unknown.map(r=>r.slot+' / '+r.id).join('\n');
             $('clearLayers').disabled=!removable.length||!!comparison;
@@ -542,6 +594,24 @@ function removeLayers(rows){
 }
 $('foldWearing').onclick=()=>{wearingFolded=!wearingFolded;updateWearing()};
 $('layerRefresh').onclick=updateWearing;
+$('reloadModel').onclick=()=>{
+    if(busy||comparison||pedMenuId||!previewed||locked()||rules.retail)return;
+    run(async()=>{
+        const old=snapshot();
+        setPreviewCover(true,'Reloading character model…');
+        try{
+            const result=await scene('preview',{preset:old.id,wear:old.wear,body:old.body,
+                hair:old.hair,styles:old.styles,frame,reloadModel:true});
+            if(result.ok){
+                hairProfile=result.hair||old.hair;
+                nativeStyles=result.styles||old.styles;
+                bodyControls=result.bodyControls;
+            }else previewed=undefined;
+            $('previewStatus').textContent=result.ok?(result.warning||'Model reloaded.'):result.error||'Reopen the character preview.';
+            renderStudio();
+        }finally{setPreviewCover(false)}
+    });
+};
 $('layerUndo').onclick=()=>$('undo').click();
 
 function positionGroups(){
@@ -561,12 +631,43 @@ function positionGroups(){
     }
 }
 function renderStudio(){
+    // Save the latest position at redraw time, including scrolling during a pending preview.
+    const positions=Array.from(document.querySelectorAll('#editor .drawer,#presetGrid,#sections,#categoryRail,#groups,#layers'),
+        el=>[el,el.scrollTop,el.scrollLeft]);
+    const section=$('categoryRail').dataset.section;
+    drawStudio();
+    for(const [el,top,left] of positions){
+        if(section!==category && (el.id==='categoryRail'||el.id==='groups'))continue;
+        if(el.scrollTop!==top)el.scrollTop=top;
+        if(el.scrollLeft!==left)el.scrollLeft=left;
+    }
+}
+function clothingInfo(k){
+    const female=model(targetPreset).group==='Women';
+    const layers={
+        Bras:[1,'Bra / bikini top'], 'Tank tops':[2,'Tank tops'],
+        Tops:[3,'Tops, T-shirts & shirts'],Shirts:[3,'Tops, T-shirts & shirts'],
+        Hoodies:[4,'Hoodies & sweatshirts'],Sweatshirts:[4,'Hoodies & sweatshirts'],
+        Jackets:[5,'Jackets & vests'],Vests:[5,'Jackets & vests'],
+        Briefs:[7,female?'Underwear & bikini bottoms':'Underwear'],Leggings:[8,'Leggings'],
+        Socks:[10,'Socks · keeps shoes'],Shoes:[10,'Shoes · keeps socks']
+    };
+    if(onePieceGroups.includes(k)){
+        const prefix=female?'Layers 2–4 & 9':'Layers 1–3 & 7';
+        return {tag:'Full',rank:female?2:1,prefix,description:prefix+': '+k};
+    }
+    const [n,name]=layers[k]||[9,female?'Trousers, shorts & skirts':'Trousers & shorts'];
+    const rank=female?n:n-(n>=7?2:1);
+    const prefix='Layer '+rank;
+    return {tag:'L'+rank,rank,prefix,description:prefix+': '+name};
+}
+function drawStudio(){
     positionGroups();
     $('pedFilters').hidden=category!=='Appearance'||locked();
     updateWearing();
     const choices=listChoices(), models=category==='Appearance'||category==='Outfits';
     const groups=sections[category].filter(k=>choices.some(i=>i.group===k));
-    if(!groups.includes(group)) group=groups[0];
+    if(category!=='Body'&&!groups.includes(group)) group=groups[0];
     if(category==='Appearance'){
         const roles=new Set(choices.filter(i=>i.group===group).map(i=>i.kind||'Presets'));
         for(const opt of $('pedKind').options)opt.disabled=!!opt.value&&!roles.has(opt.value);
@@ -582,18 +683,18 @@ function renderStudio(){
     $('presetGrid').classList.toggle('uniforms',category==='Outfits');
     $('random').hidden=category==='Outfits';
     $('tintNote').hidden=category!=='Hair & style'||group!=='Hair colour';
-    $('sections').replaceChildren(...Object.keys(sections).filter(key=>options.categories[key]!==false).filter(key=>!rules.inventoryOnly||!['Clothing','Accessories','Outfits'].includes(key)).filter(key=>key==='Body'?bodyReady:key==='Outfits'?workOutfits().length>0:key==='Appearance'||(!wardrobeUnavailable &&
-        catalogue.some(i=>!i.uniform&&allowed(i)&&sections[key].includes(i.group)))).map(key=>{
-        const b=control(key==='Hair & style'?'Hair':key==='Appearance'?'Character':key,category===key,()=>selectSection(key));
+    $('sections').replaceChildren(...Object.keys(sections).filter(key=>BM.tab(key)).filter(key=>options.categories[key]!==false).filter(key=>!rules.inventoryOnly||!['Clothing','Accessories','Outfits'].includes(key)).filter(key=>key==='Body'?bodyReady:key==='Outfits'?workOutfits().length>0:key==='Appearance'||(!wardrobeUnavailable &&
+        catalogue.some(i=>BM.show(i)&&!i.uniform&&allowed(i)&&sections[key].includes(i.group)))).map(key=>{
+        const b=control(rules.retail?.ink?'Tattoos':key==='Hair & style'?'Hair':key==='Appearance'?'Character':key,category===key,()=>selectSection(key));
         b.prepend(symbol(key));return b;
     }));
-    const layer=category==='Clothing'&&choices.find(i=>i.group===group)?.layer;
-    $('choices').textContent=layer?'Clothing · '+layer+' layer':category;
+    $('choices').textContent=category==='Clothing'&&group?clothingInfo(group).description:category;
+    if(rules.retail?.ink)$('choices').textContent='Tattoos';
     const sculpt=category==='Body';
     $('filter').hidden=sculpt||category==='Outfits';
     $('presetGrid').classList.toggle('sculpt',sculpt);
     $('random').textContent='Shuffle';
-    if(sculpt){$('textureLine').hidden=true;$('wardrobeTools').hidden=$('fitBox').hidden=true;$('pages').hidden=true;drawBody()}
+    if(sculpt){$('wearStyleLine').hidden=true;$('textureLine').hidden=true;$('wardrobeTools').hidden=$('fitBox').hidden=true;$('pages').hidden=true;drawBody()}
     else renderCatalogue(choices,models,groups);
     syncPedFilters();
     const current=model(targetPreset);
@@ -604,19 +705,23 @@ function renderStudio(){
     $('redo').disabled=!future.length||!!comparison;
     $('compare').disabled=!comparison&&(!originalDraft||same(snapshot(),originalDraft));
     $('compare').textContent=comparison?'Return to edit':'Before';
-    $('reset').hidden=!catalogue.length;
+    BM.bar();
+    $('reloadModel').hidden=!options.debug||!!pedMenuId||!!rules.retail||locked()||category!=='Clothing'||!fastLoad;
+    $('reloadModel').disabled=!previewed||!!comparison;
+    $('reset').hidden=!catalogue.length||!!rules.retail;
     $('reset').disabled=!!comparison;
 }
 // Personal notes are separate from saved looks and the server's item rules.
 const reported=new Set('F11C5D68 6BA65356 967D4685 7DE7F7D9 83380181 9406A31E 0300020B 4F319A6D E6AC4964 84593146 BC6F388F F183CFBF CD1606E4 0DED0891 1FAAAC0C 98A3197B FB25E303'.split(' '));
 const extraChecks=new Set('9C36858F 37D61C5A 146DA4E6 61B23F6E D95E4621'.split(' '));
 const fitLabels={fits:'Fits',missing:'Missing body',clips:'Clipping',unsure:'Unsure',clear:'Clear'};
-let stars={}, reviews={}, reviewBuild='', fitFocus='', labVisible=false;
+let reviews={}, reviewBuild='', fitFocus='', labVisible=false;
 const fitKey=id=>(model(targetPreset).group==='Men'?1:2)+':'+id+':0';
 const family=item=>item.label.split(' · ')[0];
 // Approximate colour families from catalogue swatches. Never change the item hash.
 const shadeCache=new Map();
 function shadeFor(item){
+    if(rules?.retail?.ink)return BM.finish(item.id);
     if(!item.swatch)return 'Unlisted';
     if(shadeCache.has(item.swatch))return shadeCache.get(item.swatch);
     const [r,g,b]=item.swatch.slice(1).match(/../g).map(v=>parseInt(v,16));
@@ -649,13 +754,9 @@ function saveNote(data,commit){
 function fitTools(choices,models,query){
     $('wardrobeTools').hidden=models||locked();
     $('fitBox').hidden=models||locked()||!labVisible;
-    if(models)return 'all';
-    const show=$('showPick');
-    const female=model(targetPreset).group==='Women'&&category==='Clothing';
-    for(const option of show.options){
-        option.hidden=['reported','extra'].includes(option.value)?!female:!reviewBuild&&option.value!=='all';
-        if(option.hidden&&option.selected)show.value='all';
-    }
+    if(models)return;
+    const ink=!!rules.retail?.ink;
+    $('shadePick').setAttribute('aria-label',ink?'Tattoo finish':'Colour family');
     const style=$('stylePick'), previous=style.value;
     const counts=new Map();
     for(const item of choices)if(item.group===group){
@@ -664,14 +765,18 @@ function fitTools(choices,models,query){
     }
     style.replaceChildren(new Option('All styles',''),...[...counts].sort(([a],[b])=>a.localeCompare(b)).map(([name,n])=>new Option(name+' ('+n+')',name)));
     if(counts.has(previous))style.value=previous;
-    style.disabled=!!query||!['all','new'].includes(show.value);
+    style.disabled=!!query;
     const shade=$('shadePick'),oldShade=shade.value;
     const shades=new Set(choices.filter(i=>style.disabled||i.group===group&&(!style.value||family(i)===style.value)).map(shadeFor));
     shade.replaceChildren(new Option('Colours',''),...[...shades].sort().map(s=>new Option(s,s)));
-    if(shades.has(oldShade))shade.value=oldShade;
+    if(ink){
+        const finishes=['Outlines','Shaded','Coloured'];
+        shade.replaceChildren(new Option('All finishes',''),...finishes.map(f=>new Option(f,f)));
+        if(finishes.includes(oldShade))shade.value=oldShade;
+    }else if(shades.has(oldShade))shade.value=oldShade;
     $('fitOpen').disabled=!reviewBuild;
     $('fitOpen').setAttribute('aria-pressed',String(labVisible));
-    if(!labVisible)return show.value;
+    if(!labVisible)return;
     const pick=$('fitPiece'),equipped=values(wear).map(piece).filter(Boolean);
     pick.replaceChildren(...equipped.map(i=>new Option(i.label,i.id)));
     if(equipped.some(i=>i.id===fitFocus))pick.value=fitFocus;
@@ -680,7 +785,7 @@ function fitTools(choices,models,query){
     const progress=choices.filter(i=>ratingOf(i.id)).length+' / '+choices.length+' rated in section';
     $('fitHint').textContent=(id?id+' · '+(fitLabels[note]||'Unrated')+' · ':'')+progress;
     const retry=$('repairTop');
-    retry.hidden=!['top','Shirts','Hoodies','outer','Sweatshirts','Vests'].includes(piece(id)?.slot);
+    retry.hidden=!['top','Tank','Shirts','Hoodies','outer','Sweatshirts','Vests'].includes(piece(id)?.slot);
     retry.disabled=!!comparison||previewed!==targetPreset;
     if(!retry.hidden)$('fitHint').textContent+=' · Missing arms or torso? Retry before rating.';
     retry.onclick=()=>run(async()=>{
@@ -702,25 +807,12 @@ function fitTools(choices,models,query){
         b.disabled=!id||!!comparison||previewed!==targetPreset||(vote==='clear'&&!note);
         return b;
     }));
-    return show.value;
-}
-function showPiece(item,mode){
-    const id=item.id;
-    switch(mode){
-        case 'stars':return !!stars[id];
-        case 'reported':return reported.has(id);
-        case 'extra':return extraChecks.has(id);
-        case 'new':return !ratingOf(id);
-        case 'issues':return ['missing','clips'].includes(ratingOf(id));
-        case 'all':return true;
-        default:return ratingOf(id)===mode;
-    }
 }
 function wardrobeCard(item,button){
     const card=span('wardrobeCard','');
     card.append(button);
     const id=item.id,note=ratingOf(id);
-    if(note||reported.has(id)||extraChecks.has(id)){
+    if(options.debug&&(note||reported.has(id)||extraChecks.has(id))){
         const tag=span('fitTag',fitLabels[note]||(reported.has(id)?'Reported':'Check'));
         tag.dataset.rating=note||'pending';
         button.firstElementChild.append(tag);
@@ -730,18 +822,8 @@ function wardrobeCard(item,button){
         dot.style.backgroundColor=item.swatch;
         button.lastElementChild.prepend(dot);
     }
-    button.title=(item.layer?item.layer+' layer / ':'')+item.label+(options.debug?' / '+id:'')+(reported.has(id)?' / Missing torso or arms reported':extraChecks.has(id)?' / Untested colourway':'');
-    if(reviewBuild){
-        const star=control(stars[id]?'★':'☆',!!stars[id],()=>{
-            const value=!stars[id];
-            saveNote({op:'star',id,value},()=>{if(value)stars[id]=true;else delete stars[id]});
-        });
-        star.className='favourite';
-        star.title=stars[id]?'Remove favourite':'Add favourite';
-        star.setAttribute('aria-label',star.title+' '+item.label);
-        star.disabled=!!comparison;
-        card.append(star);
-    }
+    button.title=(item.layer?item.layer+' layer / ':'')+item.label+(options.debug?' / '+id:'')+(options.debug&&reported.has(id)?' / Missing torso or arms reported':options.debug&&extraChecks.has(id)?' / Untested colourway':'');
+    BM.cardButton(card,item);
     return card;
 }
 $('fitOpen').onclick=()=>{labVisible=!labVisible;renderStudio()};
@@ -758,12 +840,10 @@ $('fitExport').onclick=()=>{
 $('fitSelect').onclick=()=>$('fitReport').select();
 $('fitClose').onclick=()=>$('fitDialog').close();
 $('shadePick').onchange=()=>{renderStudio();$('presetGrid').scrollTop=0};
-$('stylePick').onchange=()=>{$('shadePick').value='';$('shadePick').onchange()};
-$('showPick').onchange=()=>{$('stylePick').value='';$('stylePick').onchange()};
+$('stylePick').onchange=()=>{if(!rules.retail?.ink)$('shadePick').value='';$('shadePick').onchange()};
 function resetPicks(){
     $('shadePick').value='';
     $('stylePick').value='';
-    $('showPick').value='all';
 }
 
 let page=0, lastSearch;
@@ -773,7 +853,7 @@ const pageSize=60;
 function textureKey(item){
     const [name,colour]=item.label.split(' · ');
     if(!name||!colour)return item.id;
-    return JSON.stringify([item.group,item.slot,item.sex,name,item.styleType]);
+    return JSON.stringify([item.slot==='Tank'?'Tank tops':item.group,item.slot,item.sex,name,item.styleType]);
 }
 function textureGroups(items){
     const grouped=new Map();
@@ -792,6 +872,7 @@ function texturePicker(styles,available){
     const line=$('textureLine');
     line.hidden=locked();
     if(line.hidden)return;
+    BM.wearStyle(item);
     $('textureChip').hidden=!item;
     if(!textures){
         $('textureIndex').textContent='– / –';
@@ -807,7 +888,7 @@ function texturePicker(styles,available){
     }
     const pos=textures.indexOf(item);
     $('textureIndex').textContent=(pos+1)+' / '+textures.length;
-    $('textureName').textContent=item.label;
+    $('textureName').textContent=BM.caption(item,item.label);
     $('textureName').title=item.label+(options.debug?' / '+item.id:'');
     $('textureChip').style.backgroundColor=item.swatch||'transparent';
     for(const [id,step] of [['texturePrev',-1],['textureNext',1]]){
@@ -817,7 +898,7 @@ function texturePicker(styles,available){
         b.onclick=()=>{
             if(busy||b.disabled||!choice||!selected(item))return;
             fitFocus=choice.id;
-            // A search or favourites filter may match only the old colour.
+            // A search filter may match only the old colour.
             if(!available.includes(choice)){
                 group=choice.group;
                 $('filter').value='';
@@ -831,7 +912,7 @@ function texturePicker(styles,available){
 
 // Native select popups can be invisible in the in-game compositor.
 const pedPopup=document.createElement('div'),pedIds=['pedAge','pedKind','pedArt'];
-const menuIds=[...pedIds,'stylePick','shadePick','showPick','fitPiece'];
+const menuIds=[...pedIds,'stylePick','shadePick','fitPiece'];
 pedPopup.id='pedOptions';
 pedPopup.hidden=true;
 pedPopup.setAttribute('role','listbox');
@@ -926,7 +1007,7 @@ function configureModels(){
     resetPedFilters();
 }
 function matchesPed(item){
-    const [cell,age]=portraits[item.id]||[];
+    const [cell,age]=portraits[item.portrait||item.id]||[];
     const band=$('pedAge').value,kind=$('pedKind').value,photo=$('pedArt').value;
     return (!band||band===(age||'unknown'))&&(!kind||kind===(item.kind||'Presets'))&&
         (!photo||(photo==='yes')===(cell!=null));
@@ -964,12 +1045,12 @@ $('clearPeds').onclick=()=>{
 function renderCatalogue(choices,models,groups){
     const textures=!models&&['Clothing','Accessories'].includes(category);
     const styles=textures?textureGroups(choices):null;
-    $('textureLine').hidden=true;
+    $('wearStyleLine').hidden=true;$('textureLine').hidden=true;
     const oldTop=$('categoryRail').scrollTop;
     const vertical=!$('categoryRail').hidden;
     const entries=[];
     for(const k of groups){
-        const label=category==='Appearance'?(k==='Men'?'Male':'Female'):k==='Briefs'?'Underwear':k;
+        const label=category==='Appearance'?(k==='Men'?'Male':'Female'):k==='Briefs'?'Underwear':k==='Tops'?'Tops / Tees':k;
         const b=control(label,group===k,()=>{
             $('wearSolo').hidden=true;group=k;resetPicks();$('filter').value='';$('presetGrid').scrollTop=0;
             renderStudio();if(!models)setFrame(cameraFor(k));
@@ -977,41 +1058,49 @@ function renderCatalogue(choices,models,groups){
         const members=choices.filter(i=>i.group===k);
         if(vertical){
             b.replaceChildren(symbol(categoryIcon(k)),span('categoryLabel',label));
-            b.title=k+' · '+(textures?new Set(members.map(textureKey)).size:members.length)+' choices';
+            if(category==='Clothing'){
+                const {tag,description}=clothingInfo(k);
+                b.dataset.layer=tag;
+                b.setAttribute('aria-label',label+' · '+description);
+            }
+            b.title=(category==='Clothing'?clothingInfo(k).description:k)+' · '+(textures?new Set(members.map(textureKey)).size:members.length)+' choices';
         }else b.append(span('total',members.length));
         b.dataset.category=k;
         entries.push(b);
     }
+    if(rules.retail?.ink)entries.splice(0,entries.length,...BM.areaButtons(choices));
     const tabs=$('groups');
+    if(vertical&&category==='Clothing')linkLayers(entries);
     const focused=tabs.contains(document.activeElement);
     tabs.replaceChildren(...entries);
     if(vertical)$('categoryRail').scrollTop=oldTop;
     if(focused)tabs.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
     const query=$('filter').value.trim().toLowerCase();
     $('filter').placeholder=models?(options.debug?'Search NPC, job or model ID':'Search NPC or job'):'Search by name or colour';
-    const mode=fitTools(choices,models,query);
+    fitTools(rules.retail?.ink?choices.filter(BM.inArea):choices,models,query);
     const style=models||$('stylePick').disabled?'':$('stylePick').value;
     const shade=models?'':$('shadePick').value;
     const terms=query.split(/\s+/).map(t=>t.replace(/^0x(?=[a-f0-9]{8}$)/,''));
     const available=choices.filter(i=>{
+        if(!BM.inArea(i))return false;
         if(category==='Appearance'&&!matchesPed(i))return false;
-        if((models||(!query&&['all','new'].includes(mode)))&&i.group!==group)return false;
+        if((models||!query)&&i.group!==group)return false;
         if(!models&&shade&&shadeFor(i)!==shade)return false;
-        if(!models&&(!showPiece(i,mode)||(style&&family(i)!==style)))return false;
+        if(!models&&style&&family(i)!==style)return false;
         if(!query)return true;
-        const text=[i.label,i.kind,i.code,i.model,i.group,i.id,models?portraits[i.id]?.[1]:''].join(' ').toLowerCase();
+        const text=[i.label,category==='Clothing'?clothingInfo(i.group).tag+' '+clothingInfo(i.group).prefix:'',i.kind,i.code,i.model,i.group,i.id,models?portraits[i.portrait||i.id]?.[1]:''].join(' ').toLowerCase();
         return terms.every(term=>text.includes(term));
     });
 
     // Keep photo matches first in the remaining grid.
     if(models){
-        const rank=i=>!i.code?0:portraits[i.id]?.[0]!=null?1:2;
+        const rank=i=>i.starterBody?-1:!i.code?0:portraits[i.id]?.[0]!=null?1:2;
         available.sort((a,b)=>rank(a)-rank(b));
     }
     const visible=textures?[...textureGroups(available).values()].map(items=>
-        items.find(i=>wear[i.slot]===i.id)||items[0]):available;
+        BM.representative(items)):available;
     if(textures)texturePicker(styles,available);
-    const searchKey=JSON.stringify([category,group,query,mode,style,shade]);
+    const searchKey=JSON.stringify([category,group,query,style,shade]);
     if(searchKey!==lastSearch){
         lastSearch=searchKey;
         const current=visible.findIndex(i=>i.id===(models?targetPreset:fitFocus));
@@ -1032,13 +1121,14 @@ function renderCatalogue(choices,models,groups){
             :models?targetPreset===item.id:wear[item.slot]===item.id;
         const b=control('',selected,()=>item.parts?tryUniform(item):tryItem(item));
         b.dataset.item=item.id;
-        if(!models){
+        if(item.model){
+            b.classList.add('modelChoice');
+            b.onclick=()=>tryItem(item);
+        }else if(!models){
             b.classList.add('pieceChoice');
             b.onclick=()=>{
                 if(busy&&!applyingPieces)return;
                 fitFocus=item.id;
-                const view=cameraFor(item.group);
-                if(frame!==view)setFrame(view);
                 tryItem(item);
             };
         }
@@ -1050,10 +1140,15 @@ function renderCatalogue(choices,models,groups){
         cardImage(art,item.portrait?{id:item.portrait}:item,models);
         if(!models||selected||options.debug)art.append(span('badge',selected?(previewed?(item.slot==='Hair colour'?'SELECTED':'ON NOW'):'TRYING'):String(start+index+1).padStart(2,'0')));
         const variants=textures&&styles.get(textureKey(item));
+        if(rules.retail&&!rules.retail.room){
+            const n=(variants||[item]).filter(v=>rules.retail.owned[v.id]).length;
+            if(n)art.append(span('bmOwned',variants?.length>1?n+'/'+variants.length+' owned':'Owned'));
+        }
         if(variants?.length>1)art.append(span('textureBadge',variants.length+' colours'));
-        b.append(art,span('caption',name),span('variant',colour||item.kind||item.group));
+        b.append(art,span('caption',name),span('variant',BM.caption(item,colour||item.kind||item.group)));
         b.title=models&&options.debug?[item.label,item.code,item.model].filter(Boolean).join(' / '):item.label;
-        b.disabled=!!comparison||!!(item.parts&&selected);
+        b.disabled=!item.model&&(!!comparison||!!(item.parts&&selected));
+        if(item.model&&comparison)b.setAttribute('aria-disabled','true');
         return models?b:wardrobeCard(item,b);
     });
     $('presetGrid').replaceChildren(...cards);
@@ -1110,9 +1205,12 @@ $('applyBody').onclick=()=>run(async()=>{
         outfitStatus('Body saved');
     }catch(error){outfitStatus(error.message,'failed')}
 });
+let outfitMessageTimer;
 function outfitStatus(text='',state='saved'){
+    clearTimeout(outfitMessageTimer);
     $('outfitSave').textContent=text;
     $('outfitSave').dataset.state=state;
+    if(text&&state==='saved')outfitMessageTimer=setTimeout(()=>outfitStatus(),3200);
 }
 function outfitRequest(row){
     return {menu:pedMenuId||undefined,slot:editing,citizen:row.citizen_id,
@@ -1142,15 +1240,16 @@ async function saveConfirmedOutfit(previous,requested){
         outfitStatus('Outfit save unconfirmed · '+error.message,'failed');
     }
 }
-async function changeLook(id,next,track=true,nextBody=body,requested=null,restore=null,compareOnly=false){
-    if(locked())return false;
+async function changeLook(id,next,track=true,nextBody=body,requested=null,restore=null,compareOnly=false,selectionOrder=[]){
+    if(locked()||(rules.retail&&id!==rows.get(editing)?.preset))return false;
+    if(!BM.compatible(next))return false;
     if(!underwearRemovable&&id===targetPreset){
         next={...next};
         for(const key of underwearGroups)if(wear[key]&&!next[key])next[key]=wear[key];
     }
     const previous=snapshot(), valid=!!previewed, previousControls=bodyControls;
     body=nextBody.slice();
-    const result=await previewPreset(id,{...next},false,restore,true);
+    const result=await previewPreset(id,{...next},false,restore,true,selectionOrder);
     if(!previewed)body=previous.body;
     if(result?.stopRetry)return false;
     if(result?.unchanged && previous.id===id && valid){
@@ -1164,7 +1263,10 @@ async function changeLook(id,next,track=true,nextBody=body,requested=null,restor
     if(!previewed){
         const why=$('previewStatus').textContent;
         if(valid){
-            if ((await previewPreset(previous.id,previous.wear,false,previous))?.stopRetry) return false;
+            const rejected=lastClothingError;
+            const restored=await previewPreset(previous.id,previous.wear,false,previous);
+            if(restored?.stopRetry)return false;
+            if(previewed&&rejected)lastClothingError=rejected;
             if(previewed){
                 $('previewStatus').textContent=why+' Previous look restored.';
                 offerSingleLayer(requested,next,result?.layerConflict);
@@ -1174,13 +1276,15 @@ async function changeLook(id,next,track=true,nextBody=body,requested=null,restor
         $('previewStatus').textContent=why+' Check Part IDs.';
         return false;
     }
+    const fitWarning=BM.warning(wear);
+    if(fitWarning)$('previewStatus').textContent=fitWarning;
     preserveWear=false;
     if(track&&!same(previous,snapshot())&&valid){
         past.push(previous);if(past.length>25)past.shift();future=[];
     }
     if(category==='Appearance')group=model(targetPreset).group;
     renderStudio();
-    if(!compareOnly)await saveConfirmedOutfit(previous,requested);
+    if(!compareOnly){await saveConfirmedOutfit(previous,requested);BM.draft();}
     return true;
 }
 function stepHistory(from,to){
@@ -1284,7 +1388,7 @@ function cameraFor(key) {
 }
 
 function selectSection(key) {
-    if(options.categories[key]===false)return;
+    if(!BM.tab(key)||options.categories[key]===false)return;
     if(rules.inventoryOnly&&['Clothing','Accessories','Outfits'].includes(key))return;
     $('wearSolo').hidden=true;
     resetPicks();category = key; $('filter').value=''; $('presetGrid').scrollTop=0;
@@ -1299,16 +1403,31 @@ const pendingPieces=new Map();
 let applyingPieces=false;
 // One selection and one pending edit across the native leg slots.
 function wearKey(item){
+    const slot=rules?.retail?.inkSlots?.[item.id];
+    if(item.group==='Tattoos'&&slot)return 'tattoo:'+slot;
     return ['bottom','Shorts','Skirts'].includes(item.slot)?'Bottoms':item.layer||item.slot;
 }
+const fullOutfitSlots=['E067789F','908852AF','1FA32872','AC82AD6B','596DBAB8'];
+const separateSlots=['B7174333','3F50F104','1B3E549C','70D4BE6A','690FFEE0','1D4C528A','917311A8','A0E3AB7F'];
 function replaces(a,b){
     if(a.slot===b.slot||wearKey(a)===wearKey(b))return true;
-    const separates=['top','Shirts','Hoodies','Sweatshirts','Vests','bottom','Shorts','Skirts','Leggings'];
-    return (a.slot==='Dresses'&&separates.includes(b.slot))||(b.slot==='Dresses'&&separates.includes(a.slot));
+    const spans=(dress,other)=>dress.slot==='Dresses'&&(
+        ['Tank','Base','Mid','Bottoms'].includes(wearKey(other))||
+        (dress.group==='One-pieces'&&other.slot==='Vests'));
+    return spans(a,b)||spans(b,a);
 }
-function nextWear(item){
-    const next={...wear};
-    if(next[item.slot]===item.id)delete next[item.slot];
+function nextWear(item,source=wear){
+    const next={...source};
+    const removing=next[item.slot]===item.id;
+    if(item.slot==='Dresses'&&!removing){
+        for(const code of separateSlots)next['off:'+code]='off';
+        if(item.group==='One-pieces')for(const code of ['485EE834','AC641C9A'])next['off:'+code]='off';
+    }
+    const special=source.Dresses&&piece(source.Dresses);
+    if(item.slot==='Dresses'||(!removing&&special&&replaces(item,special))){
+        for(const code of fullOutfitSlots)next['off:'+code]='off';
+    }
+    if(removing)delete next[item.slot];
     else{
         for(const [slot,id] of Object.entries(next)){
             const worn=id!=='off'&&piece(id);
@@ -1319,15 +1438,26 @@ function nextWear(item){
     return next;
 }
 function tryItem(item){
-    if(comparison||locked())return;
     if(item.model){
-        if(busy)return;
-        // Start a different ped at its natural shape. History and saved
-        // characters supply their own measurements through separate paths.
-        const measurements=item.id===targetPreset?body:bodyOf();
-        run(()=>changeLook(item.id,{...rules.defaults?.[item.id]},true,measurements,item));
-        return;
+        if(comparison)return showCreatorHint('End comparison before switching models.');
+        if(locked())return showCreatorHint('Character editing is disabled.');
+        if(rules.retail)return showCreatorHint('Model changes are unavailable in a shop or wardrobe.');
+        if(busy)return showCreatorHint('The previous action is still running. Try again when it finishes.');
+        // Only an explicit model switch uses the starter measurements.
+        const measurements=item.id===targetPreset?body:bodyOf({body:bodyReady?item.starterBody:null});
+        return run(async()=>{
+            const waiting=setTimeout(()=>showCreatorHint('Waiting for the game to preview '+item.label+'…'),3500);
+            try{
+                const ok=await changeLook(item.id,{...rules.defaults?.[item.id]},true,measurements,item);
+                if(!ok)showCreatorHint(item.label+' · '+($('previewStatus').textContent||'Preview failed.'));
+                else if(options.debug)showCreatorHint('Preview ready · '+item.label);
+            }catch(error){
+                showCreatorHint(item.label+' · '+error.message);
+                throw error;
+            }finally{clearTimeout(waiting)}
+        });
     }
+    if(comparison||locked())return;
     if(!underwearRemovable&&underwearGroups.includes(item.slot)&&wear[item.slot]===item.id)return;
     if(busy&&!applyingPieces)return;
     const key=wearKey(item);
@@ -1349,8 +1479,23 @@ function tryItem(item){
         $('editor').classList.add('applyingPieces');
         try{
             while(pendingPieces.size){
+                if(fastLoad){
+                    await new Promise(resolve=>setTimeout(resolve,60));
+                    let next=wear,last;
+                    const order=[];
+                    for(const choice of pendingPieces.values()){
+                        order.push(choice.id);
+                        next=nextWear(choice,next);
+                        last=choice;
+                    }
+                    pendingPieces.clear();
+                    await BM.focus(last);
+                    await changeLook(targetPreset,next,true,body,last,null,false,order);
+                    continue;
+                }
                 const [key,choice]=pendingPieces.entries().next().value;
                 pendingPieces.delete(key);
+                await BM.focus(choice);
                 if(!await changeLook(targetPreset,nextWear(choice),true,body,choice))break;
             }
         }finally{
@@ -1367,10 +1512,24 @@ async function previewDefault(id, message) {
 }
 
 let lastClothingError='';
-async function previewPreset(id,next,reposition=false,restore=null,deferRender=false) {
+function textureStyles(previous,next,styles){
+    const enabled=rules?.retail?.shirtStyles;
+    const from=previous?.Shirts,to=next?.Shirts;
+    if(!from||!to||from===to||!enabled?.[from]||!enabled[to])return styles;
+    const a=piece(from),b=piece(to);
+    if(!a||!b||textureKey(a)!==textureKey(b))return styles;
+    // Each colour has a separate native item key. Keep the undo snapshot untouched.
+    const source='s1B3E549C'+from, variant=styles?.[source];
+    if(!['00000000','44E21C90','D0E9DCBF','F656C40F'].includes(variant))return styles;
+    const mapped={...styles,['s1B3E549C'+to]:variant};
+    delete mapped[source];
+    return mapped;
+}
+async function previewPreset(id,next,reposition=false,restore=null,deferRender=false,selectionOrder=[]) {
     $('wearSolo').hidden=true;
     if(id!==targetPreset||reposition)lastClothingError='';
     const switchingModel = reposition || !previewed || previewed !== id;
+    const styles=restore?restore.styles:switchingModel?undefined:textureStyles(wear,next,nativeStyles);
     if (switchingModel) setPreviewCover(true, 'Preparing character…');
     targetPreset = id;
     wear = next;
@@ -1388,8 +1547,8 @@ async function previewPreset(id,next,reposition=false,restore=null,deferRender=f
     // A model card starts from the ped's own hair, even if its ID matches
     // the saved character. Only explicit restores supply a hair snapshot.
     const hair=restore?.hair;
-    const styles=restore?restore.styles:switchingModel?undefined:nativeStyles;
-    const result = await scene('preview',{preset:id,wear,body,hair,styles,restoreStyles:!!restore,frame,reposition});
+    const result = await scene('preview',{preset:id,wear,body,hair,styles,selectionOrder,restoreStyles:!!restore,frame,reposition,reset:!!restore?.reset,
+        outfit:reposition?restore?.outfit:undefined,citizen_id:restore?.citizen_id,revision:restore?.revision});
     if(result.ok&&result.unsupported)unavailableCosmetics=result.unsupported;
     if(result.ok){hairProfile=result.hair||hair;nativeStyles=result.styles||styles}
     if(!result.ok&&result.error){
@@ -1417,7 +1576,7 @@ async function openEditor(slot) {
     $('back').title='';
     body=bodyOf(row);
     resetPedFilters();
-    form.reset();$('light').value=2.4;$('zoom').value=1;
+    form.reset();$('light').value=2.4;$('zoom').value=$('zoom').defaultValue;
     for(const id of ['zoom','light'])$(id).refreshFill();
     const readOnly = Boolean(row?.preset && !rules.editing);
     $('identity').hidden = Boolean(row);
@@ -1427,15 +1586,19 @@ async function openEditor(slot) {
     $('editor').classList.toggle('readonly',readOnly);
     $('editorSlot').textContent = row ? row.first_name + ' ' + row.last_name : 'Slot ' + slot;
     $('editorTitle').textContent = row ? 'Appearance' : 'New character';
-    category=Object.keys(sections).find(k=>options.categories[k]!==false && (k==='Appearance'||(k==='Body'?bodyReady:
+    targetPreset = row?.preset || presets.find(selectableModel)?.id;
+    BM.reset();
+    category=rules.retail?BM.initial():Object.keys(sections).filter(k=>k!=='Outfits').find(k=>options.categories[k]!==false && (k==='Appearance'||(k==='Body'?bodyReady:
         (!rules.inventoryOnly||!['Clothing','Accessories'].includes(k))&&catalogue.some(i=>allowed(i)&&sections[k].includes(i.group)))))||'Appearance';
     $('editor').classList.toggle('identityOnly',category==='Appearance'&&options.categories.Appearance===false);
     resetPicks();labVisible=false;fitFocus='';lastSearch=undefined;
-    targetPreset = row?.preset || presets.find(selectableModel)?.id;
     if(!targetPreset||!model(targetPreset))throw Error('No compatible character model is available.');
     group = category==='Appearance'?model(targetPreset).group:undefined;
     frame = 'body';
     const initial = {...(row?.preset ? row.wear : rules.defaults?.[targetPreset])};
+    if(initial.Tattoos&&piece(initial.Tattoos)?.group==='Tattoos'){
+        const id=initial.Tattoos;delete initial.Tattoos;initial[piece(id).slot]=id;
+    }
     if(rules.inventoryOnly)$('reset').textContent='Reset cosmetics';
     for (const [slot,id] of Object.entries(initial)) {
         if (slot.startsWith('off:')&&id==='off') continue;
@@ -1445,7 +1608,9 @@ async function openEditor(slot) {
     show('editor');
     if (!row) form.elements.first_name.focus();
     markFrame();
+    resetLook=null;
     const firstPreview=await previewPreset(targetPreset,{...initial},true,row?.preset?row:null);
+    if(fastLoad&&previewed)resetLook=snapshot();
     preserveWear=false;
     if(!previewed && !firstPreview?.stopRetry && values(initial).length){
         await previewDefault(targetPreset,$('previewStatus').textContent);
@@ -1453,7 +1618,7 @@ async function openEditor(slot) {
         if(preserveWear) $('previewStatus').textContent='Showing the preset. Finish keeps your saved outfit. Choose Reset outfit to clear it.';
     }
 
-    originalDraft=snapshot();renderStudio();
+    originalDraft=snapshot();renderStudio();BM.offerDraft();
 }
 
 // rage.tools Leonida image bounds in game metres, north up.
@@ -1461,7 +1626,7 @@ const mapBounds={west:-11264,north:10752,width:15360,height:19968};
 function positionMap(){
     const view=$('mapViewport'),canvas=$('mapCanvas');
     if(!view.clientWidth||!view.clientHeight)return;
-    const points=spawns.filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.y)).map(s=>({x:s.x-mapBounds.west,y:mapBounds.north-s.y}));
+    const points=destinations.filter(s=>Number.isFinite(s.x)&&Number.isFinite(s.y)).map(s=>({x:s.x-mapBounds.west,y:mapBounds.north-s.y}));
     if(!points.length)return;
     const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
     const w=view.clientWidth,h=view.clientHeight;
@@ -1471,10 +1636,30 @@ function positionMap(){
     const origin=(size,total,centre)=>size/2-centre*scale;
     Object.assign(canvas.style,{width:width+'px',height:height+'px',
         left:origin(w,width,(minX+maxX)/2)+'px',top:origin(h,height,(minY+maxY)/2)+'px'});
+    // Keep neighbouring destinations clickable even when the player saved at a named spawn.
+    const placed=[];
+    for(const pin of $('mapPins').children){
+        const x=canvas.offsetLeft+width*parseFloat(pin.style.left)/100;
+        const y=canvas.offsetTop+height*parseFloat(pin.style.top)/100;
+        const size=pin.offsetWidth+4;
+        let dx=0,dy=0;
+        for(let i=0;i<121;i++){
+            const radius=Math.ceil(i/12)*size,t=i*Math.PI/6;
+            const a=radius*Math.cos(t),b=radius*Math.sin(t);
+            if(x+a<size/2||x+a>w-size/2||y+b<size/2||y+b>h-size/2)continue;
+            if(placed.some(p=>Math.hypot(x+a-p.x,y+b-p.y)<size-.01))continue;
+            dx=a;dy=b;break;
+        }
+        placed.push({x:x+dx,y:y+dy});
+        pin.style.marginLeft=dx+'px';pin.style.marginTop=dy+'px';
+        pin.style.setProperty('--leader',Math.hypot(dx,dy)+'px');
+        pin.style.setProperty('--direction',Math.atan2(-dy,-dx)+'rad');
+    }
 }
 new ResizeObserver(positionMap).observe($('mapViewport'));
 function selectSpawn(id){
-    const selectedSpawn=spawns.find(s=>s.id===id)||spawns[0];
+    const selectedSpawn=destinations.find(s=>s.id===id)||destinations[0];
+    if(!selectedSpawn){destination=undefined;$('mapName').textContent='No locations available';return}
     destination=selectedSpawn.id;
     for(const el of document.querySelectorAll('#spawn [data-destination]')){
         el.setAttribute('aria-pressed',String(el.dataset.destination===destination));
@@ -1492,31 +1677,42 @@ async function openSpawn(){
             throw error;
         }
     }
-    if(!spawns.length)throw new Error('No spawn locations are configured.');
-    const row=rows.get(selected);
-    $('spawnCharacter').textContent=row.first_name+' '+row.last_name;
+    if(combined())return picker();
+    show('spawn');
+    drawSpawn(rows.get(selected));
+}
+function drawSpawn(row){
+    destinations=spawns.slice();
+    if(options.lastLocation&&row?.lastPosition){
+        destinations.push({...row.lastPosition,id:'__last',label:'Last location',detail:'Resume'});
+    }
+    $('spawnCharacter').textContent=row?row.first_name+' '+row.last_name:'';
+    $('enterCity').disabled=!destinations.length;
     $('spawnGrid').replaceChildren();
     $('mapPins').replaceChildren();
-    for(const [index,spawn] of spawns.entries()){
-        const number=String(index+1).padStart(2,'0');
-        const choose=()=>{if(!readyEntry)selectSpawn(spawn.id)};
+    for(const [index,spawn] of destinations.entries()){
+        const number=spawn.id==='__last'?'↺':String(index+1).padStart(2,'0');
+        const choose=()=>{
+            if(readyEntry)return;
+            selectSpawn(spawn.id);
+            card.scrollIntoView({block:'nearest'});
+        };
         const card=control('',false,choose),pin=control(number,false,choose);
         card.dataset.destination=pin.dataset.destination=spawn.id;
-        card.className='arrivalCard';
+        card.className='arrivalCard';card.title=spawn.label;
         const text=span('arrivalInfo','');
         text.append(span('arrivalName',spawn.label),span('arrivalDetail',spawn.detail||''));
         card.append(span('arrivalNumber',number),text,span('arrivalTick','\u2713'));
         $('spawnGrid').append(card);
         if(!Number.isFinite(spawn.x)||!Number.isFinite(spawn.y))continue;
         const x=(spawn.x-mapBounds.west)/mapBounds.width,y=(mapBounds.north-spawn.y)/mapBounds.height;
-        
+
         pin.style.left=x*100+'%';pin.style.top=y*100+'%';
         pin.setAttribute('aria-label',spawn.label);
         pin.title=spawn.label;
         $('mapPins').append(pin);
     }
     selectSpawn(destination);
-    show('spawn');
     positionMap();
 }
 
@@ -1546,18 +1742,19 @@ $('back').addEventListener('click', () => run(async () => {
         hidePedMenu();
         return;
     }
+    BM.clear();
     await scene('close');
     await picker();
 }));
 $('backToSlots').addEventListener('click', () => {
     if (!busy && !readyEntry) run(picker);
 });
-$('retry').addEventListener('click',()=>readyEntry&&!options.spawnSelector?run(openSpawn):start());
+$('retry').addEventListener('click',()=>readyEntry?run(enterSelected):start());
 $('editAppearance').addEventListener('click', () => run(() => openEditor(selected)));
 $('continue').addEventListener('click', () => run(async () => {
     const row = rows.get(selected);
     if (!row) return;
-    if (row.preset) await openSpawn();
+    if (row.preset) {if(combined())await enterSelected();else await openSpawn()}
     else if(!options.allowReEdit)throw Error('This model is unavailable. Contact an administrator.');
     else await openEditor(selected);
 }));
@@ -1565,7 +1762,7 @@ for (const [id, turn] of [['turnLeft', 'left'], ['turnRight', 'right']]) {
     $(id).addEventListener('click', () => run(() => {angle+=turn==='left'?-30:30;return scene('camera',{angle})}));
 }
 for(const [id,turn] of [['rosterLeft','left'],['rosterRight','right'],['rosterFront',null]]){
-    $(id).onclick=()=>run(()=>scene('camera',turn?{turn}:{reset:true}));
+    $(id).onclick=()=>run(()=>scene('camera',turn?{turn}:{reset:true,roster:true}));
 }
 function markFrame() {
     for (const button of $('frames').children) button.setAttribute('aria-pressed',String(button.dataset.frame===frame));
@@ -1586,14 +1783,16 @@ async function setFrame(value) {
 for (const button of $('frames').children) button.onclick = ()=>setFrame(button.dataset.frame);
 for (const key of ['zoom','light']) $(key).oninput = ()=>scene('camera',{[key]:Number($(key).value)});
 $('homeCamera').onclick = () => {
-    angle=0;$('zoom').value = 1;
+    angle=0;$('zoom').value = $('zoom').defaultValue;
     $('light').value = 2.4;
     frame = 'body';
     markFrame();
     for(const id of ['zoom','light'])$(id).refreshFill();
     void scene('camera',{reset:true});
 };
-$('reset').onclick = ()=>run(()=>changeLook(targetPreset,{}));
+$('reset').onclick = ()=>run(()=>resetLook?.id===targetPreset
+    ? changeLook(targetPreset,resetLook.wear,true,body,null,{...resetLook,reset:true})
+    : changeLook(targetPreset,{}));
 let lookSession;
 $('partsDialog').addEventListener('close',()=>{lookSession=null});
 function showLookControls(s){
@@ -1700,13 +1899,21 @@ $('removeSlot').onclick = ()=>{
     if (busy) return;
     const row = rows.get(selected);
     $('removeTitle').textContent = 'Remove '+row.first_name+' '+row.last_name+'?';
+    $('archiveWarning').hidden=!!rules.permanentDelete;
+    $('deleteWarning').hidden=!rules.permanentDelete;
+    $('confirmRemove').textContent=rules.permanentDelete?'Delete permanently':'Remove character';
     $('archiveDialog').showModal();
+    $('cancelRemove').focus();
 };
 $('cancelRemove').onclick = ()=>$('archiveDialog').close();
 $('confirmRemove').onclick = ()=>run(async()=>{
     $('archiveDialog').close();
-    const result = await request('archive',{slot:selected,citizen:rows.get(selected).citizen_id,confirm:true});
+    const row=rows.get(selected);
+    const result = await request(rules.permanentDelete?'deleteCharacter':'archive',{slot:selected,citizen:row.citizen_id,revision:row.revision,confirm:true});
     if (!result.ok) throw new Error(result.error || 'Could not remove that character.');
+    if(rules.permanentDelete){
+        try{localStorage.removeItem(['bm03',options.serverName,rules.draftScope,selected,row.citizen_id].join('.'))}catch{}
+    }
     await loadSlots();
 });
 $('enterCity').addEventListener('click', () => run(enterSelected));
@@ -1716,9 +1923,17 @@ async function enterSelected(){
         const prepared = await request('prepare', {slot: selected, destination});
         if (!prepared.ok) throw new Error(prepared.error || 'Could not prepare your spawn.');
         const staged = await scene('stage', prepared);
-        if (!staged.ok) throw new Error(staged.error || 'Could not load that spawn.');
+        if (!staged.ok) {
+            if(combined())await picker();
+            throw new Error(staged.error || 'Could not load that spawn.');
+        }
         readyEntry = prepared.ticket;
         $('backToSlots').disabled = true;
+        if(combined()){
+            $('loading').querySelector('h1').textContent='Entering city…';
+            show('loading');
+            $('retry').hidden=true;
+        }
     }
     const result = await request('enter', {slot: selected, ticket: readyEntry});
     if (!result.ok) {
@@ -1726,6 +1941,7 @@ async function enterSelected(){
         if (result.retry !== true) {
             readyEntry = undefined;
             $('backToSlots').disabled = false;
+            if(combined())await picker();
         }
         throw new Error(result.error || 'Could not select that character.');
     }
@@ -1740,6 +1956,7 @@ form.addEventListener('submit', event => {
         const saved = rows.get(editing);
         const storedWear = catalogue.length && !preserveWear ? {...wear} : (saved?.preset === previewed ? saved.wear || {} : {});
         if (!outfitAttempted && !pedMenuId && saved?.preset && (!rules.editing || (saved.preset === previewed && JSON.stringify(saved.styles)===JSON.stringify(nativeStyles) && JSON.stringify(saved.hair)===JSON.stringify(hairProfile) && String(bodyOf(saved))===String(body) && saved.description === $('description').value.trim() && JSON.stringify(saved.wear) === JSON.stringify(storedWear)))) {
+            BM.clear();
             await scene('close');
             selected = editing;
             await openSpawn();
@@ -1758,6 +1975,7 @@ form.addEventListener('submit', event => {
             return;
         }
         const result = await request(existing ? 'appearance' : 'create', fields);
+        if(result.ok)BM.clear();
         if (!result.ok) throw new Error(result.error || 'Could not save that character.');
         await scene('close');
         await loadSlots(result.saved, true);
@@ -1784,8 +2002,11 @@ function start() {
             return;
         }
         configureInterface(ready.settings);
+        await BM.init();
         underwearRemovable=ready.underwearRemovable!==false;
         catalogue=values(ready.wardrobe);
+        savedPieces=ready.savedPieces || {};
+        fastLoad=ready.fastLoad===true;
         wardrobeUnavailable=catalogue.length?'':(ready.wardrobeError || 'This client lacks individual clothing support.')+' Presets remain available and saved outfits are kept.';
         bodyMode=ready.bodyMode;
         bodyReady=ready.bodyReady===true;
@@ -1795,7 +2016,7 @@ function start() {
             try{
                 const notes=await post('wardrobeNotes',{op:'read'});
                 if(notes.ok){
-                    stars={...notes.stars};reviews={...notes.reviews};reviewBuild=notes.build;
+                    reviews={...notes.reviews};reviewBuild=notes.build;
                 }
             }catch(error){console.warn('Local wardrobe notes unavailable',error)}
         }
@@ -1833,12 +2054,15 @@ function returnToSlots(){
     resetPedFilters();
     form.reset();
     $('backToSlots').disabled=false;
-    $('zoom').value=1;
+    $('zoom').value=$('zoom').defaultValue;
     $('light').value=2.4;
     show('loading');
     start();
 }
 window.addEventListener('message',event=>{
+    if(event.data?.type==='bmRoomLive'&&!$('picker').hidden&&$('app').classList.contains('roster-covering')){
+        $('app').classList.add('room-live');
+    }
     if(event.data?.type==='bmWearProgress' && busy && !$('app').hidden){
         const {index,total,slot}=event.data;
         const line=(event.data.verb||'Applying')+' '+slot+' ('+index+' of '+total+')…';
@@ -1852,10 +2076,12 @@ window.addEventListener('message',event=>{
     if(event.data?.type==='bmReturnToSlots' && $('app').hidden)returnToSlots();
 });
 const creatorLocale=initCreatorLanguage();
-start();
+window.addEventListener('DOMContentLoaded',start,{once:true});
 let hintTimer;
 window.addEventListener('message', ({data}) => {
-    if (data?.type !== 'creatorHint') return;
+    if (data?.type === 'creatorHint')showCreatorHint(data.message);
+});
+function showCreatorHint(message){
     let hint = document.getElementById('creatorHint');
     if (!hint) {
         hint = document.createElement('div');
@@ -1863,8 +2089,7 @@ window.addEventListener('message', ({data}) => {
         hint.setAttribute('role','status');
         document.body.appendChild(hint);
     }
-    hint.textContent = data.message;
+    hint.textContent = message;
     clearTimeout(hintTimer);
     hintTimer = setTimeout(() => hint.remove(), 4500);
-});
-
+}

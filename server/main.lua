@@ -3,6 +3,7 @@ for _, item in ipairs(BMConfig.loadWardrobe()) do
     items[item.id] = item
     groups[item.group] = true
 end
+for id,item in pairs(BMConfig.npcPieces or {}) do items[id]=item end
 local key = 'creator_rules_v1'
 local rules = json.decode(GetResourceKvpString(key) or '{"disabled":{},"defaults":{},"editing":true}')
 -- Legacy saves stored several layers under a single wardrobe key.
@@ -10,7 +11,7 @@ local oldSlot={Shirts='top',Sweatshirts='top',Hoodies='top',Jackets='top',Vests=
     Shorts='bottom',Skirts='bottom',Leggings='bottom',Helmets='Hats'}
 -- Reconcile old multi-selection saves consistently, independent of Lua table order.
 local rank={bottom=1,Shorts=2,Skirts=3,top=1,Shirts=2,Sweatshirts=1,Hoodies=2,Vests=3,outer=4}
-local function outfit(preset, choices, reading, previous)
+local function outfit(preset, choices, reading, previous, travelId)
     if type(choices) ~= 'table' then return nil end
     local result, count, selected = {}, 0, {}
     local sex = preset.group == 'Men' and 1 or 2
@@ -24,10 +25,17 @@ local function outfit(preset, choices, reading, previous)
             if id ~= 'off' then return nil end
         else
             local item = items[id]
-            if item and oldSlot[item.group]==slot then slot=item.slot end
+            if item and item.sourceModel and not reading and id~=travelId and (previous or {})[slot]~=id then return nil end
+            if item and item.group=='Tattoos' and slot=='Tattoos' then slot=item.slot end
+            if reading and slot=='Bras' and item and item.sex==1 and item.slot=='top' then
+                -- A few men's long sleeves used the old bra key. Prefer an explicit top.
+                if choices.top and items[choices.top] and items[choices.top].slot=='top' then goto continue end
+                slot='top'
+            end
+            if item and (oldSlot[item.group]==slot or (slot=='top' and item.slot=='Tank')) then slot=item.slot end
             if result[slot] or not item or item.slot ~= slot or rules.disabled[item.group] or rules.disabled[id]
                 or (item.sex ~= 0 and item.sex ~= sex) then return nil end
-            local layer=(slot=='bottom' or slot=='Shorts' or slot=='Skirts') and 'Bottoms' or item.layer
+            local layer=BMConfig.clothingLayer(item)
             if layer then
                 local prior=selected[layer]
                 if prior then
@@ -36,13 +44,19 @@ local function outfit(preset, choices, reading, previous)
                 end
                 selected[layer]=slot
             end
-            count = count + 1
-            if count > 16 then return nil end
+            -- Hair, jewellery and ink share the same overall outfit budget.
+            count=count+1
+            if count>64 then return nil end
         end
         result[slot] = id
+        ::continue::
     end
-    if result.Dresses and (result.top or result.Shirts or result.Hoodies or result.Sweatshirts or result.Vests
-        or result.bottom or result.Shorts or result.Skirts or result.Leggings) then return nil end
+    if result.Dresses then
+        local special=items[result.Dresses]
+        for k,id in pairs(result) do
+            if k~='Dresses' and items[id] and BMConfig.layersConflict(special,items[id]) then return nil end
+        end
+    end
     if previous and not BMConfig.underwearRemovable then
         for _,keyName in ipairs({'Bras','Briefs'}) do
             if previous[keyName] and not result[keyName] then return nil end
@@ -83,7 +97,9 @@ local function looksOf(looks, reading)
 end
 
 local function available(id)
-    return not rules.disabled[id] and BMConfig.find(BMConfig.presets,id)
+    local preset=not rules.disabled[id] and BMConfig.find(BMConfig.presets,id)
+    if preset and preset.starterBody and rules.disabled[preset.portrait] then return nil end
+    return preset
 end
 
 -- Private tables in VI:MP's own SQLite file. No framework or economy tables.
@@ -232,20 +248,40 @@ end)
 local function positionKey(citizen)
     return 'last_position:'..tostring(adapter or 'local')..':'..tostring(citizen)
 end
+local function validPosition(v)
+    return v and type(v.x)=='number' and type(v.y)=='number' and type(v.z)=='number'
+        and math.abs(v.x)<20000 and math.abs(v.y)<20000 and math.abs(v.z)<3000
+        and not (v.x==0 and v.y==0 and v.z==0)
+end
+local function lastPosition(citizen)
+    local raw=GetResourceKvpString(positionKey(citizen))
+    if not raw or raw=='' then return end
+    local ok,v=pcall(json.decode,raw)
+    if ok and type(v)=='table' and validPosition(v) then
+        return {id='__last',x=v.x,y=v.y,z=v.z,heading=tonumber(v.heading) or 0.0,exact=true}
+    end
+end
+local trackPosition=(BMConfig.spawnSelector and BMConfig.lastLocation) or
+    (not BMConfig.spawnSelector and BMConfig.spawnMode=='last')
 local function rememberPosition(p)
-    if BMConfig.spawnSelector or BMConfig.spawnMode~='last' or not p or not p.active or p.menu then return end
+    if not trackPosition or not p or not p.active or p.menu then return end
     if GetPlayerRoutingBucket(p.src)~=0 then return end
     local ped=GetPlayerPed(p.src)
+    if not ped or ped==0 then return end
     local v=GetEntityCoords(ped)
-    if not v or not (math.abs(v.x)<20000 and math.abs(v.y)<20000 and math.abs(v.z)<3000)
-        or (v.x==0 and v.y==0 and v.z==0) then return end
+    if not validPosition(v) then return end
     local point={x=v.x,y=v.y,z=v.z,heading=GetEntityHeading and GetEntityHeading(ped) or 0.0,exact=true}
     SetResourceKvp(positionKey(p.active.citizen_id),json.encode(point))
 end
-if not BMConfig.spawnSelector and BMConfig.spawnMode=='last' then
+if trackPosition then
+    AddEventHandler('onResourceStop',function(res)
+        if res==GetCurrentResourceName() then
+            for _,p in pairs(sessions) do pcall(rememberPosition,p) end
+        end
+    end)
     CreateThread(function()
         while true do
-            Wait(15000)
+            Wait(5000)
             for _,p in pairs(sessions) do pcall(rememberPosition,p) end
         end
     end)
@@ -286,6 +322,11 @@ local function list(owner)
         row.body=validBody(profile.body)
         row.hair=hairOf(profile.hair)
         row.styles=stylesOf(profile.styles)
+        row.travelWear=profile.travelWear
+        local legacyTank=row.travelWear and items[row.travelWear.top]
+        if legacyTank and legacyTank.slot=='Tank' then
+            row.travelWear.Tank,row.travelWear.top=legacyTank.id,nil
+        end
         row.preset=model and model.id
         local choices=profile.wear or {}
         if inventory then
@@ -293,6 +334,7 @@ local function list(owner)
             row.styles=cosmeticStyles(row.styles,choices,row.hair)
         end
         row.wear=model and outfit(model,choices,true) or {}
+        row.outfit=BMOutfit and BMOutfit.load(profile,model,row) or nil
         row.looks=not inventory and looksOf(profile.looks or {},true) or {}
         row.created=profile.created
         if BMConfig.showDescription and profile.description~='Enable showDescription in config file' then
@@ -327,12 +369,12 @@ local function openPedMenu(sourceId,args)
     local _,slots=list(p.owner)
     local row=slots[p.active.slot]
     if not row or row.archived or row.citizen_id~=p.active.citizen_id or not row.preset then return hint('Character unavailable.') end
-    if p.menu and authorised(p.menu.issuer,id) and os.time()<p.menu.expires then return hint('This player already has the editor open.') end
+    if p.menu and (p.menu.offer or authorised(p.menu.issuer,id)) and os.time()<p.menu.expires then return hint('This player already has the editor open.') end
     serial=serial+1
     p.outfitUndo=nil
     p.menu={id=serial,ticket=p.ticket,issuer=issuer,expires=os.time()+3600}
     p.logout=nil
-    TriggerClientEvent('bm_appearance:pedMenu',id,p.ticket,serial,row,rules)
+    TriggerClientEvent('bm_appearance:pedMenu',id,p.ticket,serial,row,{defaults=rules.defaults,disabled=rules.disabled,editing=rules.editing,inventoryOnly=rules.inventoryOnly,outfitAutosave=rules.outfitAutosave,uniforms=BMStores.options(id)})
 end
 RegisterCommand('pedmenu',openPedMenu,BMConfig.pedMenuRequireAce)
 RegisterNetEvent('bm_appearance:pedCancel',function(id)
@@ -345,19 +387,69 @@ rules.outfitAutosave=not inventory and BMConfig.clothingAfterEntry~='external'
 if inventory then
     for id,choices in pairs(rules.defaults or {}) do rules.defaults[id]=cosmetic(choices) end
 end
+local function retailOpen(sourceId,wardrobe)
+    local src=tonumber(sourceId)
+    local p=sessions[src]
+    local function hint(text) TriggerClientEvent('bm_appearance:pedHint',src,text) end
+    if not p or not p.active or not p.ticket or not p.owner or inventory or not rules.editing or BMConfig.clothingAfterEntry~='creator' then return hint('Select a character in creator clothing mode.') end
+    if p.menu and os.time()<p.menu.expires then return hint('Close the current editor first.') end
+    local _,slots=list(p.owner)
+    local row=slots[p.active.slot]
+    if not row or row.archived or row.citizen_id~=p.active.citizen_id or not row.preset then return end
+    local offer,s,r,reason=BMStores.offer(src,row,items,wardrobe)
+    if not offer then return hint(reason or 'Stand at the shop counter or fitting room.') end
+    serial=serial+1
+    p.menu={id=serial,ticket=p.ticket,expires=os.time()+900,offer=offer,site=s and s.id,point=r,wardrobe=wardrobe}
+    p.outfitUndo,p.logout=nil,nil
+    local limited={editing=true,disabled=rules.disabled,defaults={},outfitAutosave=false,inventoryOnly=false,retail=offer,uniforms=BMStores.options(src)}
+    TriggerClientEvent('bm_appearance:pedMenu',src,p.ticket,serial,row,limited)
+end
+RegisterNetEvent('bm_appearance:openDesk',function()
+    local src=tonumber(source)
+    if src and src>0 then retailOpen(src,false) end
+end)
+RegisterCommand('bmshop',function(src) retailOpen(src,false) end,false)
+RegisterCommand('bmwardrobe',function(src) retailOpen(src,true) end,false)
+
 local function handle(p,d)
     local owner=GetPlayerIdentifierByType(p.src,'license')
     if not owner or owner=='' then return {ok=false,loading=true,error='Waiting for player identity.'} end
     if p.owner and p.owner~=owner then return fail('Session changed. Reconnect.') end
     p.owner=owner
     local action=d.action
+    local grant=p.menu
+    local shop=grant and grant.offer
+    if shop and (action=='bmBuy' or action=='bmSet' or action=='pedSave' or action=='saveOutfit' or action=='saveBody' or action=='cancelOutfit') then
+        if grant.id~=d.menu or not p.active or grant.ticket~=p.ticket or os.time()>=grant.expires or
+            d.slot~=p.active.slot or not BMStores.valid(p.src,grant) then return fail('Shop session expired or out of range.') end
+        if action=='bmBuy' or action=='bmSet' then
+            local _,slots=list(owner)
+            local current=slots[d.slot]
+            if not current or current.archived or current.citizen_id~=p.active.citizen_id then return fail('Character changed.') end
+            if action=='bmBuy' then
+                return current.preset and BMStores.buy(p.src,current,grant,d.items or d.item,items,available(current.preset),rules) or fail('Unavailable at this location.')
+            end
+            if not shop.room then return fail('Use your wardrobe.') end
+            if not d.remove and current.travelWear then
+                if not BMStores.ownsWorn then return fail("This outfit needs the optional wardrobe module.") end
+                local ownership=BMStores.read(current)
+                for slot,id in pairs(current.travelWear) do
+                    if current.wear[slot]==id and not BMStores.ownsWorn(ownership,current,id) then
+                        return fail('Move unclaimed clothing into the bag and store it before saving this outfit.')
+                    end
+                end
+            end
+            return BMStores.set(p.src,current,d.name,d.remove) or fail('Name the outfit.')
+        end
+        if action~='pedSave' then return fail('Use Finish in shops.') end
+    end
     local bodyEdit=action=='saveBody'
     local outfitEdit=bodyEdit or action=='saveOutfit' or action=='cancelOutfit'
     local liveEdit=action=='pedSave' or (outfitEdit and (p.active~=nil or d.menu~=nil))
     if liveEdit then
         local grant=p.menu
         if not grant or not p.active or grant.id~=d.menu or grant.ticket~=p.ticket or
-            d.slot~=p.active.slot or os.time()>=grant.expires or not authorised(grant.issuer,p.src) then
+            d.slot~=p.active.slot or os.time()>=grant.expires or (not grant.offer and not authorised(grant.issuer,p.src)) then
             return fail('Editor permission expired. Cancel and reopen /pedmenu.')
         end
         if not outfitEdit then action='appearance' end
@@ -366,6 +458,11 @@ local function handle(p,d)
         return fail('Log out before changing characters.')
     end
     local rows,slots,rawProfiles=list(owner)
+    if action=='bmHistory' then
+        local row=slots[d.slot]
+        if not row or row.archived or not rules.editing then return fail('Unavailable') end
+        return {ok=true,history=BMStores.read(row).history}
+    end
     if action=='warmModels' then
         local ids,seen={},{}
         for _,entry in ipairs(rows) do
@@ -377,8 +474,23 @@ local function handle(p,d)
         return {ok=true,models=ids}
     end
     if action=='open' then
+        if BMStores.syncDuty then BMStores.syncDuty(p.src) end
+        local scopeKey='bm_draft_scope_'..owner
+        local scope=GetResourceKvpString(scopeKey)
+        if not scope or scope=='' then
+            scope=tostring(os.time())..'-'..tostring(math.random(1000000,9999999))
+            SetResourceKvp(scopeKey,scope)
+        end
+        if BMConfig.spawnSelector and BMConfig.lastLocation then
+            for _,row in ipairs(rows) do
+                if not row.archived then
+                    local point=lastPosition(row.citizen_id)
+                    if point then row.lastPosition={x=point.x,y=point.y} end
+                end
+            end
+        end
         p.outfitUndo=nil
-        return {ok=true,rows=rows,active=rows[1] and rows[1].last_slot,rules=rules}
+        return {ok=true,rows=rows,active=rows[1] and rows[1].last_slot,rules={permanentDelete=not adapter,draftScope=scope,defaults=rules.defaults,disabled=rules.disabled,editing=rules.editing,inventoryOnly=rules.inventoryOnly,outfitAutosave=rules.outfitAutosave,uniforms=BMStores.options(p.src)}}
     end
     local slot=type(d.slot)=='number' and math.tointeger(d.slot)
     if not slot or slot<1 or slot>BMConfig.maxCharacters then return fail('Choose a valid character slot.') end
@@ -417,7 +529,7 @@ local function handle(p,d)
                 if not measurements then return fail('Invalid body measurements.') end
             else
                 wear=outfit(available(row.preset),d.wear,false,row.wear)
-                if not wear then return fail('Invalid clothing selection.') end
+                if not wear or not BMStores.allowed(p.src,wear,row.wear,items) then return fail('Restricted or incompatible clothing selection.') end
             end
             local raw=adapter and {appearance=rawProfiles[slot]} or query([[SELECT appearance FROM creator_characters
                 WHERE account=? AND slot=? AND revision=? AND archived=0]],{row.account_id,slot,row.revision})[1]
@@ -432,9 +544,13 @@ local function handle(p,d)
                 profile.wear=wear
                 profile.hair=hairOf(d.hair) or profile.hair
                 profile.styles=stylesOf(d.styles) or profile.styles
+                if not BMOutfit.store(profile,d.outfit,available(row.preset),json.decode(raw.appearance)) then
+                    return fail('The outfit did not preserve your saved body. Reload the model before saving.')
+                end
             end
             encoded=json.encode(profile)
         end
+        if not cancel then BMStores.archive(row) end
         local saved
         if adapter then
             saved=commit('update',owner,slot,row,encoded)
@@ -450,6 +566,7 @@ local function handle(p,d)
         if liveEdit then
             local active=p.active.appearance
             if bodyEdit or cancel then active.body=profile.body end
+            active.outfit,active.revision=profile.outfit,saved.revision
             -- Inventory mode only autosaves body, so Cancel must not reintroduce a legacy outfit.
             if not bodyEdit and not inventory then active.wear,active.hair,active.styles=profile.wear,profile.hair,profile.styles end
         end
@@ -466,6 +583,41 @@ local function handle(p,d)
         -- Retain existing saved looks while the UI is retired.
         local looks=row and row.looks or {}
         if not wear or not looks or not valid(d.description or '',160) then return fail('Check the appearance and description.') end
+        if not BMStores.allowed(p.src,wear,row and row.wear,items) then return fail('Restricted uniform or incompatible pieces.') end
+        if liveEdit and shop then
+            if model.id~=row.preset then return fail('Character cannot change in store.') end
+            local state=BMStores.read(row)
+            local owned=state.owned
+            local savedSet={}
+            if shop.room then
+                for _,set in ipairs(state.sets) do
+                    if set.id==row.preset then
+                        for k,id in pairs(set.wear or {}) do savedSet[k..'/'..id]=true end
+                    end
+                end
+            end
+            for k,id in pairs(wear) do
+                if id~='off' and id~=(row.wear or {})[k] then
+                    local uniform=items[id] and items[id].uniform
+                    if not (shop.room and (uniform or savedSet[k..'/'..id])) and (not owned[id] or (not shop.room and not shop.prices[id])) then
+                        return fail('Purchase the selected piece first or restore your outfit.')
+                    end
+                end
+            end
+            -- Keep protected data unchanged. Never restore stale style keys for a different item.
+            d.body,d.hair,d.description=row.body,row.hair,row.description
+            -- Only copy the selected purchased hair and tint. Keep other saved kit data intact.
+            if shop.salon then
+                local profile=hairOf(row.hair) or {}
+                for _,key in ipairs({'Hair','Hair colour'}) do
+                    if wear[key]~=(row.wear or {})[key] then
+                        profile[key]=wear[key] and (wear[key]..'44E21C90') or nil
+                    end
+                end
+                d.hair=profile
+            end
+            d.styles=BMStores.shopStyles(shop,row.styles,stylesOf(d.styles),wear)
+        end
         local body=row and row.body
         if d.body~=nil then
             body=validBody(d.body)
@@ -473,6 +625,7 @@ local function handle(p,d)
         end
         local styles=stylesOf(d.styles) or (row and row.preset==model.id and row.styles or nil)
         local hair=hairOf(d.hair) or (row and row.preset==model.id and row.hair or nil)
+        if liveEdit and shop and shop.salon then hair=hairOf(d.hair) end
         local profile={body=body,hair=hair,styles=styles,bm_ped=model.id,wear=wear,looks=looks,description=BMConfig.showDescription and (d.description or '') or
             (row and json.decode(rawProfiles[slot]).description or 'Enable showDescription in config file'),created=row and row.created or os.time()}
         if inventory then
@@ -487,6 +640,22 @@ local function handle(p,d)
                 end
             end
         end
+        if row and row.travelWear then
+            if not BMStores.ownsWorn then return fail("Restore the wardrobe module before editing unclaimed clothing.") end
+            local ownership=BMStores.read(row)
+            for k,id in pairs(row.travelWear) do
+                if row.wear[k]==id and not BMStores.ownsWorn(ownership,row,id) then
+                    if wear[k]~=id then return fail('Move your unclaimed piece to the bag before changing it here.') end
+                    profile.travelWear=profile.travelWear or {}
+                    profile.travelWear[k]=id
+                end
+            end
+        end
+        local prior=row and row.preset==model.id and json.decode(rawProfiles[slot]) or nil
+        if not BMOutfit.store(profile,d.outfit,model,prior) then
+            return fail('Your saved body changed during fitting. Reload the model before saving.')
+        end
+        styles=profile.styles
         local encoded=json.encode(profile)
         local ok
         if action=='create' then
@@ -504,6 +673,7 @@ local function handle(p,d)
             end
         else
             if not rules.editing or not row or row.revision~=d.revision then return fail('Reload the character before editing.') end
+            BMStores.archive(row)
             if adapter then
                 ok=commit('update',owner,slot,row,encoded)
             else
@@ -515,45 +685,87 @@ local function handle(p,d)
         p.entry,p.outfitUndo=nil,nil
         if liveEdit then
             p.menu=nil
-            p.active.appearance={bm_ped=model.id,wear=wear,body=body,hair=hair,styles=styles}
+            p.active.appearance={bm_ped=model.id,wear=wear,body=body,hair=hair,styles=styles,outfit=profile.outfit,citizen_id=row.citizen_id,revision=row.revision+1}
             shareBody(p)
             return {ok=true,saved=slot,updated=p.active.appearance}
         end
         return {ok=true,saved=slot}
     end
     if not row then return fail('Select a saved character.') end
-    if action=='archive' and d.confirm==true and d.citizen==row.citizen_id then
-        if adapter then
-            p.entry=nil
-            return {ok=commit('archive',owner,slot,row)~=nil}
-        end
-        local changed=query('UPDATE creator_characters SET archived=1 WHERE account=? AND slot=? AND archived=0 RETURNING id',{row.account_id,slot})
+    if adapter and action=='archive' and d.confirm==true and d.citizen==row.citizen_id then
         p.entry=nil
-        return {ok=#changed==1}
+        return {ok=commit('archive',owner,slot,row)~=nil}
+    end
+    -- A stale archive request must never become permission to permanently delete.
+    if not adapter and action=='deleteCharacter' then
+        if d.confirm~=true or d.citizen~=row.citizen_id or d.revision~=row.revision or row.archived then
+            return fail('Character changed. Reload the slots before deleting.')
+        end
+        for _,session in pairs(sessions) do
+            if session.active and session.active.citizen_id==row.citizen_id then
+                return fail('Log out of this character before deleting it.')
+            end
+        end
+        local id=row.citizen_id-99
+        local deleted=VimpDbTransaction({
+            {[[DELETE FROM creator_characters WHERE id=? AND account=? AND slot=? AND revision=? AND archived=0
+                AND account=(SELECT id FROM creator_accounts WHERE owner=?)]],{id,row.account_id,slot,row.revision,owner}},
+            {[[UPDATE creator_accounts SET last_slot=NULL WHERE changes()=1 AND id=? AND owner=? AND last_slot=?]],
+                {row.account_id,owner,slot}}
+        })
+        if not deleted or #query('SELECT id FROM creator_characters WHERE id=?',{id})~=0 then
+            return fail('Deletion could not be confirmed. Reload the slots.')
+        end
+        p.entry,p.outfitUndo=nil,nil
+        DeleteResourceKvp(positionKey(row.citizen_id))
+        BMStores.forget(row)
+        if BMStores.deleteBag then BMStores.deleteBag(row.citizen_id) end
+        return {ok=true}
     end
     if action=='prepare' then
         local dest
         if BMConfig.spawnSelector then
-            dest=BMConfig.find(BMConfig.spawns,d.destination)
+            if d.destination=='__last' and BMConfig.lastLocation then
+                dest=lastPosition(row.citizen_id)
+                if not dest then return fail('Last location unavailable. Choose another spawn.') end
+            else
+                dest=BMConfig.find(BMConfig.spawns,d.destination)
+            end
         else
             dest=BMConfig.fixedSpawn
             if BMConfig.spawnMode=='last' then
-                local saved=GetResourceKvpString(positionKey(row.citizen_id))
-                if saved and saved~='' then dest=json.decode(saved) or dest end
+                dest=lastPosition(row.citizen_id) or dest
             end
         end
         if not dest or not row.preset then return fail('Choose an appearance and a valid spawn.') end
         serial=serial+1
         p.entry={id=serial,slot=slot,revision=row.revision,citizen=row.citizen_id}
-        return {ok=true,ticket=serial,preset=row.preset,body=row.body,hair=row.hair,styles=row.styles,wear=row.wear,destination=dest.id,spawnPoint=dest}
+        return {ok=true,ticket=serial,preset=row.preset,outfit=row.outfit,citizen_id=row.citizen_id,revision=row.revision,body=row.body,hair=row.hair,styles=row.styles,wear=row.wear,destination=dest.id,spawnPoint=dest}
     end
     if action=='enter' and p.entry and p.entry.id==d.ticket and p.entry.slot==slot and p.entry.revision==row.revision then
         if p.entry.citizen~=row.citizen_id then return fail('Character changed.') end
         if adapter then
             if not commit('select',owner,slot,row) then return fail('Could not select character.') end
         elseif #query('UPDATE creator_accounts SET last_slot=? WHERE id=? AND owner=? RETURNING id',{slot,row.account_id,owner})~=1 then return fail('Could not select character.') end
+        -- Backfill only the validated ticket's current revision. Cache writes cannot block entry.
+        if not row.outfit and d.outfit and BMOutfit.enabled() then
+            local ok,err=pcall(function()
+                local profile=json.decode(rawProfiles[slot])
+                if not BMOutfit.store(profile,d.outfit,available(row.preset),profile) or not profile.outfit then return end
+                local encoded=json.encode(profile)
+                local saved
+                if adapter then saved=commit('update',owner,slot,row,encoded)
+                else
+                    saved=query([[UPDATE creator_characters SET appearance=?,revision=revision+1
+                        WHERE account=? AND slot=? AND revision=? AND archived=0 RETURNING revision]],
+                        {encoded,row.account_id,slot,row.revision})[1]
+                end
+                if saved then row.outfit,row.revision=profile.outfit,saved.revision end
+            end)
+            if not ok then print('[BM3] Skipped optional outfit backfill') end
+        end
         p.active={citizen_id=row.citizen_id,slot=slot,account_id=row.account_id,first_name=row.first_name,last_name=row.last_name,
-            appearance={body=row.body,hair=row.hair,styles=row.styles,bm_ped=row.preset,wear=row.wear}}
+            appearance={body=row.body,hair=row.hair,styles=row.styles,bm_ped=row.preset,wear=row.wear,outfit=row.outfit,citizen_id=row.citizen_id,revision=row.revision}}
         p.ticket,p.entry,p.outfitUndo=d.ticket,nil,nil
         SetPlayerRoutingBucket(p.src,p.bucket)
         shareBody(p)
@@ -604,5 +816,10 @@ exports('RefreshInventory',function(src,citizen)
     TriggerClientEvent('bm_appearance:inventoryRefresh',p.src,p.ticket,citizen,'refresh')
     return true
 end)
+if BMStores.startTravel and not adapter and BMConfig.clothingAfterEntry=='creator' then
+    local loaded,err=pcall(BMStores.startTravel,sessions,items,rules,list,available,outfit)
+    if loaded then print('[BM3] Travel bag and NPC clothing ready')
+    else print('[BM3] Travel setup failed',err) end
+end
 print(adapter and '[bm_appearance] Framework character adapter configured' or '[bm_appearance] Standalone character storage ready')
 

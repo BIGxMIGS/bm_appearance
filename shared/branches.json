@@ -1,0 +1,1132 @@
+[
+ {
+  "id": "CLOTHESFORMAL_DS_22_SG10923",
+  "name": "Nola",
+  "district": "Peacock Bay",
+  "stock": "nola",
+  "x": -1312.73,
+  "y": -1646.1,
+  "z": 8.4,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESFORMAL_NB_LEL_02_SG11044",
+  "name": "Ferruccio Tucci",
+  "district": "Waning Sands",
+  "stock": "ferrucciotucci",
+  "x": -167.49,
+  "y": 4045.84,
+  "z": 6.87,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESFORMAL_NM_01B_SG11095",
+  "name": "Ferruccio Tucci",
+  "district": "Decor District",
+  "stock": "ferrucciotucci",
+  "x": -238.38,
+  "y": 2210.77,
+  "z": 3.22,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESFORMAL_NM_01B_SG71947",
+  "name": "Nola",
+  "district": "Decor District",
+  "stock": "nola",
+  "x": -244.49,
+  "y": 2163.18,
+  "z": 3.22,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESFORMAL_SB_11_SG11170",
+  "name": "Ferruccio Tucci",
+  "district": "Ocean Beach",
+  "stock": "ferrucciotucci",
+  "x": 1843.29,
+  "y": 692.0,
+  "z": 5.12,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESFORMAL_SB_14_SG11174",
+  "name": "Ferruccio Tucci",
+  "district": "Vice Beach",
+  "stock": "ferrucciotucci",
+  "x": 1585.44,
+  "y": 1296.16,
+  "z": 3.25,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESFORMAL_SB_15_SG12565",
+  "name": "Nola",
+  "district": "Washington Beach",
+  "stock": "nola",
+  "x": 1668.8,
+  "y": 1306.63,
+  "z": 3.26,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESFORMAL_TW4_19_SG11450",
+  "name": "Ferruccio Tucci",
+  "district": "Capri",
+  "stock": "ferrucciotucci",
+  "x": -6947.87,
+  "y": 369.49,
+  "z": 10.74,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESFORMAL_TW4_20_SG11451",
+  "name": "Nola",
+  "district": "Capri",
+  "stock": "nola",
+  "x": -6886.09,
+  "y": 284.19,
+  "z": 14.56,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_DN_05C_SG10833",
+  "name": "Endzone",
+  "district": "Downtown",
+  "stock": "endzone",
+  "x": -170.64,
+  "y": -106.29,
+  "z": 2.34,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_DN_05_SG16442",
+  "name": "Eris",
+  "district": "Downtown",
+  "stock": "eris",
+  "x": -203.47,
+  "y": 397.51,
+  "z": 6.6,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_DN_27_SG10877",
+  "name": "Alpha Sports",
+  "district": "Downtown",
+  "stock": "alphasports",
+  "x": -659.47,
+  "y": -282.72,
+  "z": 1.98,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_NB_57_SG11088",
+  "name": "Endzone",
+  "district": "Washington Beach",
+  "stock": "endzone",
+  "x": 1887.88,
+  "y": 1370.54,
+  "z": 3.19,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_NB_LEL_02_SG11051",
+  "name": "Alpha Sports",
+  "district": "Waning Sands",
+  "stock": "alphasports",
+  "x": -154.38,
+  "y": 3947.16,
+  "z": 5.63,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_SB_04_SG11163",
+  "name": "De'Luge Swimwear",
+  "district": "Ocean Beach",
+  "stock": "delugeswimwear",
+  "x": 1859.41,
+  "y": 856.62,
+  "z": 7.45,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_SB_22_SG11183",
+  "name": "Endzone",
+  "district": "Ocean Beach",
+  "stock": "endzone",
+  "x": 1740.02,
+  "y": 433.62,
+  "z": 2.72,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_SB_27_SG5525",
+  "name": "Alpha Sports",
+  "district": "Ocean Beach",
+  "stock": "alphasports",
+  "x": 1589.96,
+  "y": 247.02,
+  "z": 13.99,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_SB_27_SG5528",
+  "name": "Endzone",
+  "district": "Ocean Beach",
+  "stock": "endzone",
+  "x": 1578.22,
+  "y": 211.13,
+  "z": 13.99,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_SB_39_SG11204",
+  "name": "Alpha Sports",
+  "district": "Ocean Beach",
+  "stock": "alphasports",
+  "x": 1719.74,
+  "y": -154.3,
+  "z": 3.01,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_SB_46_SG11213",
+  "name": "Alpha Sports",
+  "district": "Ocean Beach",
+  "stock": "alphasports",
+  "x": 1719.38,
+  "y": 1181.62,
+  "z": 4.15,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESSPORTS_SB_47_SG89073",
+  "name": "Alpha Sports",
+  "district": "Washington Beach",
+  "stock": "alphasports",
+  "x": 1815.25,
+  "y": 1307.65,
+  "z": 2.91,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESTHRIFT_KY_44_SG11011",
+  "name": "Nifty Threads",
+  "district": "Key Lento",
+  "stock": "niftythreads",
+  "x": -2682.7,
+  "y": -6111.66,
+  "z": 3.74,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESTHRIFT_SN_16_SG11249",
+  "name": "Aline's Thrift Store",
+  "district": "La Perle",
+  "stock": "alinesthriftstore",
+  "x": -1011.23,
+  "y": 1425.41,
+  "z": 2.65,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESTHRIFT_TW10_01_SG10561",
+  "name": "Bargain World",
+  "district": "Gellhorn",
+  "stock": "bargainworld",
+  "x": -6366.39,
+  "y": 2774.47,
+  "z": 11.36,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHESTHRIFT_TW2_21_SG11415",
+  "name": "Hamlet Thrift",
+  "district": "Hamlet",
+  "stock": "hamletthrift",
+  "x": -2612.44,
+  "y": -3588.91,
+  "z": 9.49,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_DN_15B_SG10848",
+  "name": "Suburban",
+  "district": "Downtown",
+  "stock": "suburban",
+  "x": -546.06,
+  "y": -37.49,
+  "z": 2.07,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_DN_25_SG14934",
+  "name": "Slinger",
+  "district": "Downtown",
+  "stock": "slinger",
+  "x": -759.53,
+  "y": -284.06,
+  "z": 2.12,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_DS_09_SG14943",
+  "name": "Slinger",
+  "district": "Tequesta",
+  "stock": "slinger",
+  "x": -889.61,
+  "y": -1025.63,
+  "z": 7.68,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_DS_22_SG10924",
+  "name": "Slinger",
+  "district": "Peacock Bay",
+  "stock": "slinger",
+  "x": -1297.29,
+  "y": -1646.11,
+  "z": 3.38,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_NB_LEL_02_SG11055",
+  "name": "MID",
+  "district": "Waning Sands",
+  "stock": "mid",
+  "x": -154.34,
+  "y": 4018.82,
+  "z": 5.62,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_NB_LEL_02_SG11060",
+  "name": "This / That",
+  "district": "Waning Sands",
+  "stock": "thisthat",
+  "x": -240.17,
+  "y": 3944.96,
+  "z": 5.62,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_NM_01_SG11090",
+  "name": "Slinger",
+  "district": "Stockyard",
+  "stock": "slinger",
+  "x": -337.6,
+  "y": 2097.06,
+  "z": 2.23,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_NM_02_SG11101",
+  "name": "This / That",
+  "district": "Decor District",
+  "stock": "thisthat",
+  "x": -233.07,
+  "y": 2314.34,
+  "z": 2.16,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_NM_05_SG70893",
+  "name": "Stock 305",
+  "district": "Stockyard",
+  "stock": "stock305",
+  "x": -343.48,
+  "y": 1773.65,
+  "z": 2.0,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_SB_15_SG13879",
+  "name": "Slinger",
+  "district": "Washington Beach",
+  "stock": "slinger",
+  "x": 1671.91,
+  "y": 1350.02,
+  "z": 2.17,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_SB_17_SG11180",
+  "name": "This / That",
+  "district": "Ocean Beach",
+  "stock": "thisthat",
+  "x": 1743.1,
+  "y": 579.86,
+  "z": 2.28,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_SB_27_SG5532",
+  "name": "MID",
+  "district": "Ocean Beach",
+  "stock": "mid",
+  "x": 1636.36,
+  "y": 229.52,
+  "z": 14.03,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_SB_39_SG11203",
+  "name": "This / That",
+  "district": "Ocean Beach",
+  "stock": "thisthat",
+  "x": 1702.92,
+  "y": -157.18,
+  "z": 2.57,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_SB_47_SG11214",
+  "name": "MID",
+  "district": "Washington Beach",
+  "stock": "mid",
+  "x": 1784.34,
+  "y": 1363.02,
+  "z": 3.03,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_SN_17_SG20044",
+  "name": "Drip Drops",
+  "district": "La Perle",
+  "stock": "dripdrops",
+  "x": -1008.98,
+  "y": 1489.74,
+  "z": 3.5,
+  "kind": "clothing"
+ },
+ {
+  "id": "CLOTHING_SS_72_SG11350",
+  "name": "Slinger",
+  "district": "Southside",
+  "stock": "slinger",
+  "x": -1762.98,
+  "y": -2423.97,
+  "z": 9.4,
+  "kind": "clothing"
+ },
+ {
+  "id": "ClothesFormal_SB_39_SG11860",
+  "name": "Nola",
+  "district": "Ocean Beach",
+  "stock": "nola",
+  "x": 1753.1,
+  "y": -159.2,
+  "z": 4.25,
+  "kind": "clothing"
+ },
+ {
+  "id": "Clothing_NM_19_SG72179",
+  "name": "Urban Legendz",
+  "district": "Crosstown",
+  "stock": "urbanlegendz",
+  "x": -647.22,
+  "y": 1179.76,
+  "z": 2.24,
+  "kind": "clothing"
+ },
+ {
+  "id": "SHOE_DS_09_SG10906",
+  "name": "Podium Sports",
+  "district": "Tequesta",
+  "stock": "podiumsports",
+  "x": -915.24,
+  "y": -1004.82,
+  "z": 1.65,
+  "kind": "shoe"
+ },
+ {
+  "id": "SHOE_KY_40_SG11007",
+  "name": "Flip Flop House",
+  "district": "Key Lento",
+  "stock": "flipflophouse",
+  "x": -2421.64,
+  "y": -5895.41,
+  "z": 2.12,
+  "kind": "shoe"
+ },
+ {
+  "id": "SHOE_NB_LEL_02_SG11045",
+  "name": "Podium Sports",
+  "district": "Waning Sands",
+  "stock": "podiumsports",
+  "x": -279.94,
+  "y": 3968.78,
+  "z": 5.62,
+  "kind": "shoe"
+ },
+ {
+  "id": "SHOE_SB_13_SG11769",
+  "name": "Podium Sports",
+  "district": "Vice Beach",
+  "stock": "podiumsports",
+  "x": 1458.95,
+  "y": 1287.43,
+  "z": 2.19,
+  "kind": "shoe"
+ },
+ {
+  "id": "SHOE_SB_27_SG5519",
+  "name": "Podium Sports",
+  "district": "Ocean Beach",
+  "stock": "podiumsports",
+  "x": 1618.08,
+  "y": 207.15,
+  "z": 8.0,
+  "kind": "shoe"
+ },
+ {
+  "id": "SHOE_SS_72_SG13915",
+  "name": "Podium Sports",
+  "district": "Southside",
+  "stock": "podiumsports",
+  "x": -1732.23,
+  "y": -2412.38,
+  "z": 9.4,
+  "kind": "shoe"
+ },
+ {
+  "id": "SOUVENIR_KY_24_SG14338",
+  "name": "Leroy's",
+  "district": "Key Lento",
+  "stock": "leroys",
+  "x": -3166.48,
+  "y": -6661.85,
+  "z": 2.31,
+  "kind": "souvenir"
+ },
+ {
+  "id": "SOUVENIR_KY_33_SG11001",
+  "name": "Key Lento Kahuna",
+  "district": "Key Lento",
+  "stock": "keylentokahuna",
+  "x": -2168.23,
+  "y": -5764.78,
+  "z": 3.85,
+  "kind": "souvenir"
+ },
+ {
+  "id": "SOUVENIR_KY_40_SG11008",
+  "name": "Billie's Gift Shop",
+  "district": "Key Lento",
+  "stock": "billiesgiftshop",
+  "x": -2377.52,
+  "y": -5858.18,
+  "z": 2.79,
+  "kind": "souvenir"
+ },
+ {
+  "id": "SOUVENIR_KY_50_SG13807",
+  "name": "Wonder Whale",
+  "district": "Key Lento",
+  "stock": "wonderwhale",
+  "x": -2942.25,
+  "y": -6399.86,
+  "z": 3.22,
+  "kind": "souvenir"
+ },
+ {
+  "id": "SOUVENIR_SB_14_SG11793",
+  "name": "Beach Please",
+  "district": "Vice Beach",
+  "stock": "beachplease",
+  "x": 1570.59,
+  "y": 1302.4,
+  "z": 2.07,
+  "kind": "souvenir"
+ },
+ {
+  "id": "Shoe_DN_05B_SG10825",
+  "name": "Podium Sports",
+  "district": "Downtown",
+  "stock": "podiumsports",
+  "x": -325.95,
+  "y": 117.28,
+  "z": 7.35,
+  "kind": "shoe"
+ },
+ {
+  "id": "TATTOO_DN_25_SG10541",
+  "name": "Dominion Ink",
+  "district": "Downtown",
+  "stock": "ink",
+  "x": -794.6,
+  "y": -296.0,
+  "z": 2.12,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_KY_34_SG10545",
+  "name": "The Inked Mermaid",
+  "district": "Shoeless Keys",
+  "stock": "ink",
+  "x": -2126.37,
+  "y": -5476.78,
+  "z": 4.12,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_NM_04_SG10546",
+  "name": "Electric Fang Tattoo",
+  "district": "Stockyard",
+  "stock": "ink",
+  "x": -385.08,
+  "y": 1833.31,
+  "z": 2.17,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_NM_25_SG8933",
+  "name": "Cross My Heart",
+  "district": "Crosstown",
+  "stock": "ink",
+  "x": -747.22,
+  "y": 939.08,
+  "z": 2.14,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_SB_03_SG10552",
+  "name": "Black Spot Tattoo",
+  "district": "Ocean Beach",
+  "stock": "ink",
+  "x": 1800.13,
+  "y": 977.15,
+  "z": 3.04,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_SN_15_SG10537",
+  "name": "Twa Ponya Tattoo",
+  "district": "La Perle",
+  "stock": "ink",
+  "x": -1062.41,
+  "y": 1396.08,
+  "z": 3.7,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_SN_27_SG10536",
+  "name": "Inkomplete Tattoo",
+  "district": "Rockridge",
+  "stock": "ink",
+  "x": -1186.8,
+  "y": 1114.65,
+  "z": 4.39,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_SS_10_SG8712",
+  "name": "Hyper Ink",
+  "district": "Little Cuba",
+  "stock": "ink",
+  "x": -1362.12,
+  "y": 407.0,
+  "z": 1.34,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_TW10_05_SG10542",
+  "name": "Freedom Tattoo",
+  "district": "Port Gellhorn",
+  "stock": "ink",
+  "x": -6399.29,
+  "y": 3630.68,
+  "z": 7.55,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_TW2_14_SG10550",
+  "name": "Layin' Ink",
+  "district": "Hamlet",
+  "stock": "ink",
+  "x": -2555.06,
+  "y": -3441.98,
+  "z": 8.53,
+  "kind": "ink"
+ },
+ {
+  "id": "TATTOO_TW3_13_SG10543",
+  "name": "Blood Sugar Tattoo",
+  "district": "Ambrosia",
+  "stock": "ink",
+  "x": -2742.02,
+  "y": 4359.77,
+  "z": 22.63,
+  "kind": "ink"
+ },
+ {
+  "id": "BARBER_DS_23_SG10925",
+  "name": "Au Courant",
+  "district": "Peacock Bay",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -1200.22,
+  "y": -1748.33,
+  "z": 2.96
+ },
+ {
+  "id": "BARBER_ID_23C_SG79871",
+  "name": "Bellissima Hair Salon",
+  "district": "Balsero",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -2809.68,
+  "y": 752.48,
+  "z": 2.8
+ },
+ {
+  "id": "BARBER_KY_24_SG10995",
+  "name": "Barnacle Beauties",
+  "district": "Key Lento",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -3203.22,
+  "y": -6686.27,
+  "z": 2.13
+ },
+ {
+  "id": "BARBER_NB_15B_SG11073",
+  "name": "Oomph!",
+  "district": "Washington Beach",
+  "stock": "salon",
+  "kind": "salon",
+  "x": 1905.61,
+  "y": 1617.66,
+  "z": 4.54
+ },
+ {
+  "id": "BARBER_NM_01B_SG11096",
+  "name": "Onyx Salon",
+  "district": "Decor District",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -171.37,
+  "y": 2185.66,
+  "z": 2.23
+ },
+ {
+  "id": "BARBER_NM_05_SG11112",
+  "name": "Clip & Fade",
+  "district": "Stockyard",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -290.16,
+  "y": 1808.41,
+  "z": 2.6
+ },
+ {
+  "id": "BARBER_NM_19_SG11132",
+  "name": "Crosstown Cutz",
+  "district": "Crosstown",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -637.31,
+  "y": 1193.92,
+  "z": 1.96
+ },
+ {
+  "id": "BARBER_SB_17_SG11178",
+  "name": "Gabriel Wexler",
+  "district": "Ocean Beach",
+  "stock": "salon",
+  "kind": "salon",
+  "x": 1828.16,
+  "y": 602.41,
+  "z": 3.12
+ },
+ {
+  "id": "BARBER_SN_27_SG11264",
+  "name": "Fabiola's Unisex Salon",
+  "district": "Rockridge",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -1214.28,
+  "y": 1126.15,
+  "z": 4.11
+ },
+ {
+  "id": "BARBER_SN_37_SG11275",
+  "name": "Salon Belle",
+  "district": "Rockridge",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -1307.1,
+  "y": 810.45,
+  "z": 5.54
+ },
+ {
+  "id": "BARBER_SS_24_SG11301",
+  "name": "Salon Pérez",
+  "district": "Little Cuba",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -1053.5,
+  "y": 149.53,
+  "z": 2.24
+ },
+ {
+  "id": "BARBER_TW10_03_SG10563",
+  "name": "Pearl Hair Salon",
+  "district": "Port Gellhorn",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -6329.33,
+  "y": 3282.06,
+  "z": 4.45
+ },
+ {
+  "id": "BARBER_TW2_14_SG11407",
+  "name": "Sara's Unisex Salon",
+  "district": "Hamlet",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -2561.98,
+  "y": -3403.42,
+  "z": 9.45
+ },
+ {
+  "id": "BARBER_TW2_23_SG11417",
+  "name": "Kurt's Barber Shop",
+  "district": "Hamlet",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -2571.63,
+  "y": -3550.33,
+  "z": 8.26
+ },
+ {
+  "id": "BARBER_TW3_13_SG11433",
+  "name": "Cpt. Starlings Barber",
+  "district": "Ambrosia",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -2769.7,
+  "y": 4337.67,
+  "z": 22.22
+ },
+ {
+  "id": "BARBER_TW4_25_SG11455",
+  "name": "Hair By Clair",
+  "district": "Capri",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -6942.17,
+  "y": 174.71,
+  "z": 13.26
+ },
+ {
+  "id": "BARBER_TW5_06_SG11462",
+  "name": "A Better You",
+  "district": "Belville",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -1238.55,
+  "y": 2904.8,
+  "z": 10.42
+ },
+ {
+  "id": "BARBER_TW7_16_SG11486",
+  "name": "L. S. Hair & Beauty",
+  "district": "Watson Bay",
+  "stock": "salon",
+  "kind": "salon",
+  "x": -4949.3,
+  "y": -3352.62,
+  "z": 2.76
+ },
+ {
+  "id": "SHOE_DN_05B_SG10824",
+  "name": "We Have Shoes",
+  "district": "Downtown",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": -325.97,
+  "y": 243.91,
+  "z": 7.35
+ },
+ {
+  "id": "SHOE_DN_21_SG10861",
+  "name": "We Have Shoes",
+  "district": "Downtown",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": -563.14,
+  "y": -76.39,
+  "z": 2.14
+ },
+ {
+  "id": "SHOE_NB_LEL_02_SG11043",
+  "name": "Callus",
+  "district": "Waning Sands",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": -234.14,
+  "y": 4044.4,
+  "z": 5.63
+ },
+ {
+  "id": "SHOE_NM_01B_SG11098",
+  "name": "Callus",
+  "district": "Decor District",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": -210.79,
+  "y": 2233.41,
+  "z": 2.1
+ },
+ {
+  "id": "SHOE_SB_13_SG11760",
+  "name": "Callus",
+  "district": "Vice Beach",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": 1442.99,
+  "y": 1284.2,
+  "z": 2.19
+ },
+ {
+  "id": "SHOE_SB_14_SG11173",
+  "name": "We Have Shoes",
+  "district": "Vice Beach",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": 1571.85,
+  "y": 1233.67,
+  "z": 2.51
+ },
+ {
+  "id": "SHOE_SB_17_SG11177",
+  "name": "Callus",
+  "district": "Ocean Beach",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": 1764.08,
+  "y": 626.77,
+  "z": 3.15
+ },
+ {
+  "id": "SHOE_SS_22_SG11300",
+  "name": "We Have Shoes",
+  "district": "Little Cuba",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": -1176.49,
+  "y": 57.64,
+  "z": 0.2
+ },
+ {
+  "id": "SHOE_TW10_05E_SG8916",
+  "name": "We Have Shoes",
+  "district": "Port Gellhorn",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": -6379.98,
+  "y": 3894.03,
+  "z": 16.66
+ },
+ {
+  "id": "SHOE_TW4_19_SG11449",
+  "name": "Callus",
+  "district": "Capri",
+  "stock": "shoe",
+  "kind": "shoe",
+  "x": -6945.05,
+  "y": 332.42,
+  "z": 11.14
+ },
+ {
+  "id": "SOUVENIR_DN_05B_SG10816",
+  "name": "Telegraphe",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -324.01,
+  "y": 158.99,
+  "z": 8.61
+ },
+ {
+  "id": "SOUVENIR_DN_05C_SG5575",
+  "name": "Washed Ashore",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -210.48,
+  "y": -63.63,
+  "z": 2.36
+ },
+ {
+  "id": "SOUVENIR_MA_MAR_05_SG81806",
+  "name": "Lost Mines Souvenirs",
+  "district": "Capri",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -6256.97,
+  "y": -695.94,
+  "z": 6.8
+ },
+ {
+  "id": "SOUVENIR_SB_15_SG11175",
+  "name": "Gifts A GoGo",
+  "district": "Vice Beach",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": 1688.31,
+  "y": 1250.23,
+  "z": 2.97
+ },
+ {
+  "id": "SOUVENIR_SB_17_SG11179",
+  "name": "Coastal Souvenirs",
+  "district": "Ocean Beach",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": 1808.78,
+  "y": 512.27,
+  "z": 2.56
+ },
+ {
+  "id": "SOUVENIR_SB_47_SG12338",
+  "name": "Larry's Lagoon",
+  "district": "Washington Beach",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": 1837.93,
+  "y": 1305.26,
+  "z": 3.07
+ },
+ {
+  "id": "SOUVENIR_SB_47_SG12343",
+  "name": "Waves",
+  "district": "Washington Beach",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": 1838.78,
+  "y": 1358.04,
+  "z": 3.11
+ },
+ {
+  "id": "SOUVENIR_SS_21_SG11296",
+  "name": "Little Cuba Souvenirs",
+  "district": "Little Cuba",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -1219.95,
+  "y": 17.84,
+  "z": 0.05
+ },
+ {
+  "id": "Souvenir_DN_05C_SG11625",
+  "name": "Souvenir (DN 05C)",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -304.5,
+  "y": -16.05,
+  "z": 3.41
+ },
+ {
+  "id": "Souvenir_DN_05C_SG11627",
+  "name": "Souvenir (DN 05C)",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -312.1,
+  "y": -8.64,
+  "z": 3.46
+ },
+ {
+  "id": "Souvenir_DN_05C_SG11629",
+  "name": "Souvenir (DN 05C)",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -265.14,
+  "y": -41.19,
+  "z": 3.44
+ },
+ {
+  "id": "Souvenir_DN_05C_SG11982",
+  "name": "Souvenir (DN 05C)",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -267.0,
+  "y": -55.58,
+  "z": 3.53
+ },
+ {
+  "id": "Souvenir_DN_05C_SG11983",
+  "name": "Souvenir (DN 05C)",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -283.06,
+  "y": -47.73,
+  "z": 3.53
+ },
+ {
+  "id": "Souvenir_DN_05C_SG11985",
+  "name": "Souvenir (DN 05C)",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -303.11,
+  "y": 3.91,
+  "z": 3.53
+ },
+ {
+  "id": "Souvenir_DN_05C_SG12012",
+  "name": "Souvenir (DN 05C)",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -303.62,
+  "y": 33.34,
+  "z": 3.3
+ },
+ {
+  "id": "Souvenir_DN_05C_SG13315",
+  "name": "Souvenir (DN 05C)",
+  "district": "Downtown",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -314.85,
+  "y": 4.81,
+  "z": 3.42
+ },
+ {
+  "id": "Souvenir_ID_23C_SG79879",
+  "name": "Souvenir (ID 23C)",
+  "district": "Balsero",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -2779.55,
+  "y": 786.33,
+  "z": 4.11
+ },
+ {
+  "id": "Souvenir_ID_23C_SG79902",
+  "name": "Souvenir (ID 23C)",
+  "district": "Balsero",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -2780.75,
+  "y": 738.35,
+  "z": 3.99
+ },
+ {
+  "id": "Souvenir_KY_32B_SG11894",
+  "name": "Island Dreams",
+  "district": "Key Lento",
+  "stock": "souvenir",
+  "kind": "souvenir",
+  "x": -2005.63,
+  "y": -5708.27,
+  "z": 1.22
+ }
+]

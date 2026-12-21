@@ -1,9 +1,9 @@
 {
   "name": "bm_appearance",
   "title": "BM Appearance",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "kind": "server",
-  "summary": "Create and customise characters, layer clothing and choose a spawn point on a map. Includes configurable slots and built-in SQLite storage.",
+  "summary": "Create characters, choose a spawn, browse 113 shop locations and save outfits in a personal wardrobe.",
   "authors": [
     "BIGxMIGS"
   ],
@@ -15,7 +15,9 @@
     "roleplay",
     "characters",
     "clothing",
-    "spawn"
+    "spawn",
+    "shops",
+    "wardrobe"
   ],
   "homepage": "https://github.com/BIGxMIGS/bm_appearance"
 }

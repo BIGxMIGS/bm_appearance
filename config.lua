@@ -1,14 +1,17 @@
 -- BM Appearance | restart the resource after editing.
 BMConfig = {
+    fastLoad = true, -- 'capture' to collect only, false to disable
     serverName = 'BM Appearance',
     accent = '#FF955F', -- use a six-digit hex colour
-    debug = false, -- Part IDs, Clothing Lab and /bmroom
+    debug = false, -- IDs, Clothing Lab, capability report, room and shop survey tools
     pedMenuRequireAce = true, -- false opens self-service only. Targeting another player always requires command.pedmenu.
     maxCharacters = 5, -- 1 to 32. See README before expanding an older database.
     allowReEdit = true, -- existing characters on the selector only
     showDescription = false,
     categories = {Appearance=true, Body=true, ['Hair & style']=true, Details=true, Clothing=true, Accessories=true},
-    spawnSelector = true,
+    spawnSelector = true, -- false hides the map and uses spawnMode
+    combinedSelector = true, -- false restores separate character and spawn pages
+    lastLocation = true, -- offer each character's last saved world position on either selector
     spawnMode = 'fixed', -- when selector is off: 'fixed' or 'last'
     fixedSpawn = {x=-2388.4, y=-5847.9, z=3.9, heading=0.0}, -- also used on first entry
     firstPreset = {Women='', Men=''}, -- optional preferred IDs
@@ -7467,4 +7470,29 @@ BMConfig = {
         ["6E374980"]=true, -- Watches / Women / Triple Bangle Set · Gold
         ["8018ED43"]=true, -- Watches / Women / Triple Bangle Set · Silver
     },
+}
+
+-- Shop balances are separate from framework money. No live wallet debits.
+BMConfig.retail = {
+    markupPercent=0, -- 15 means +15% everywhere, rounded to the nearest dollar
+    testCash=25000, cashProvider='test', -- 'test', 'shadow' (copy cash once), or '' to disable sales
+    -- Only resource and account are read in shadow mode. Table and keys document an example schema. Never place DB credentials in a shared config.
+    wallet={resource='your_framework',account='cash',table='character_wallets',keys={'player_id','slot'}},
+    historyLimit=10, radius=7, blips=true, nearbyBlipLimit=120,
+    blipStyles={clothing=0x6FE5414A,ink=0x3A9ED049},
+    blipStyle=0x811F9939, -- generic VI:MP marker; optional tested sprite hashes below
+    -- Store sprites from the game's blip_data texture dictionary.
+    sprites={clothing=0x3B82B0C7,ink=0xB634C66C,salon=0x93B89D7C,shoe=0x65FAEDAD,souvenir=0x12AEEFFD},
+    -- One interaction per branch. /bmdesk records the player position at the till.
+    desks={}, -- ['CLOTHING_DN_25_SG14934']={x=...,y=...,z=...,radius=2.5}
+    rooms={}, -- optional wardrobe only point per shop
+    deskRadius=2.5, -- precise points, in metres
+    stockOverrides={}, -- branch ID -> complete list of allowed priced item IDs
+    tattooZones={}, -- verified ID -> zone override
+    conflicts={}, -- { {'FIRST_ID','SECOND_ID'}, ... } confirmed incompatible combinations
+    hiddenSliders={Men={3,4,5,6,7},Women={}}, -- extra 1-based indexes per body type
+    uniforms={
+        {label='Police patrol',sex=1,ace='bm.uniform.police',parts={'FD84964D','831304AC','4EFA7DCE'}},
+        {label='Police patrol',sex=2,ace='bm.uniform.police',parts={'EBF7A50C','D38E676B','E5783F10'}}
+    }
 }

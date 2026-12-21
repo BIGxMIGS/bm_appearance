@@ -4,19 +4,29 @@ Character creation and spawn selection by **Big Migs**.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-[Download 0.2.3](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.2.3/bm_appearance-v0.2.3.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.3.0](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.0/bm_appearance-v0.3.0.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build uses catalogue icons and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
 
-Standard VI:MP clients work without a custom launcher. BM Appearance automatically uses fresh outfit reads when available. With debug enabled, **Part IDs** also shows supported MetaPed components and base outfit snapshot status. Snapshots cannot restore a saved wardrobe.
+## Shops and personal wardrobes
+
+All **113 shop locations** are enabled in creator mode. The [branch list](shared/branches.json) connects each counter to one of [28 stock lists](shared/retail.json). Clothing stores, shoe shops, souvenir shops, salons and tattoo studios each offer their own selection.
+
+1. Walk up to a counter and press **E** or use `/bmshop`. Preview items, check prices and buy what you want. Cancelling a preview keeps any completed purchases.
+2. Open **`/bmwardrobe`** to wear purchased pieces. Use **Finish** to commit the look. Reopen the wardrobe to save the current outfit under a name. Each character can keep up to 12 named outfits.
+3. Return to any shop with the same character. Owned items stay available and the shop will not charge again for the same item.
+
+**Economy** — Each character starts with 25,000 in simulated shop funds. Purchases, outfit sets and shop balances persist in resource key-value storage. The supplied shop does not debit a framework wallet. Keep the resource name unchanged and back up both the database and resource storage before upgrading.
+
+All 113 branches passed simulated counter, checkout, ownership and distance checks. Counter positions and clothing fit still need in-game verification on your server.
+
+## Faster outfit loading
+
+The creator saves a validated list of outfit parts and variants with the character. On compatible clients it can skip an unchanged outfit, apply small edits directly or replay the saved list and check the result. Older characters can load from existing appearance data and gain a snapshot on a successful save. The creator falls back to the existing clothing path if replay fails. Debug asset references are separate from these saved outfits.
 
 ## Roadmap
 
-- **Face Sliders** — fine-tune facial features such as the nose, jaw and cheekbones.
-- Map clothing shops across Leonida.
-- Give each store its own selection of clothes.
-- Let players change into purchased clothes at a wardrobe.
-- Record purchases in SQL by Citizen ID so the server can verify ownership after reconnects.
+- Expand face editing controls and framework wallet support.
 
 ## Support the Project
 
@@ -30,7 +40,9 @@ Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** o
 
 ## Install
 
-> **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource. This version has not been tested in game. Try it on a staging server first.
+> **Upgrading to 0.3.0?** Use the supplied config.lua and merge your settings into it. The new retail section is required. Keep your existing character data.
+
+> **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource.
 
 1. Back up your resources, configuration and SQLite database. Stop any competing character or spawn flow.
 2. Extract the release ZIP into `resources`. You should have `resources/bm_appearance/fxmanifest.lua`.
@@ -47,7 +59,14 @@ The main switches come first in `config.lua`. Scroll down for spawn coordinates,
 | Setting | What it controls |
 | --- | --- |
 | `serverName`, `accent` | Server branding and six-digit hex colour |
-| `debug` | Ped IDs, Part IDs, Clothing Lab and room capture |
+| `debug` | Defaults to false. Enables IDs, Clothing Lab, client diagnostics, room capture and shop surveying. |
+| `fastLoad` | true for verified outfit replay, 'capture' to record only, false for the legacy path |
+| `combinedSelector`, `lastLocation` | Combine character and spawn selection and offer a saved location |
+| `clothingAfterEntry` | Use 'creator' for the built-in shops and wardrobe. External and inventory modes delegate clothing. |
+| `retail.cashProvider`, `retail.testCash` | 'test' uses a separate shop balance. 'shadow' copies a configured wallet once. An empty string disables sales. |
+| `retail.markupPercent`, `retail.stockOverrides` | Adjust prices or replace a branch’s selection with a list of priced item IDs |
+| `retail.desks`, `retail.rooms` | Set precise counter or fitting room coordinates by branch ID |
+| `retail.blips`, `retail.nearbyBlipLimit` | Toggle map markers and limit nearby stores |
 | `maxCharacters` | 1–32 slots, default 5. Extra slots scroll. Archived characters keep their slots. |
 | `allowReEdit` | Edit existing characters from selection. The separate ped menu follows its own permission setting. |
 | `showDescription` | Off by default. New profiles store `Enable showDescription in config file` in the SQLite appearance JSON. Existing descriptions are preserved while hidden. |
@@ -64,6 +83,8 @@ Last position is sampled every 15 seconds in the main routing bucket and on logo
 
 - `/logout` or `/switchcharacter` returns to character selection. Default shortcut is F7.
 - `/pedmenu` edits your current character in place. `/pedmenu 12` targets online player 12.
+- `/bmshop` opens a nearby counter. `/bmwardrobe` opens the personal wardrobe.
+- With debug enabled, `/bmcheck` lists supported client functions and `/bmpoint` prints the current position. Staff with `command.bmdesk` can use `/bmdesk` to record a counter and `/bmsurvey` to review locations.
 - `/bmroom` or Home prints the room coordinates in debug mode.
 
 `pedMenuRequireAce = true` protects both uses. Set it to false for self-service. Targeting someone else always requires ACE. Replace the placeholder with the admin's license in `server.cfg`.
