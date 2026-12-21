@@ -68,11 +68,11 @@ SOFTWARE.
 ```
 
 
-## Local images
+## Wardrobe images and map metadata
 
-The [rage.tools GTA VI ped catalogue](https://rage.tools/#/gta6/peds) supplies the portrait sheets and [Leonida map](https://rage.tools/#/gta6/map). Kit metadata and map bounds come from [vi-data](https://github.com/ragetools/vi-data). The portrait index uses exact kit names. Map bounds are west -11264, east 4096, south -9216 and north 10752.
+Ped portrait sheets and Leonida map artwork are excluded from this release. Kit metadata and map bounds come from [vi-data](https://github.com/ragetools/vi-data). The portrait index uses exact kit names. Map bounds are west -11264, east 4096, south -9216 and north 10752.
 
-Clothing, hair and tattoo thumbnails are from [Viced](https://viced.gg/style), used for this server with the operator's confirmed permission. This project's code licence does not grant rights to redistribute these images. Wardrobe keys map to matching names and colour variants, including Jason and Lucia variants when supplied. Unmatched items use a category icon.
+Clothing, hair and tattoo thumbnails are from [Viced](https://viced.gg/style), included with permission to distribute them in the official BM Appearance repository and release ZIP. This project's code licence does not grant rights to redistribute these images. Wardrobe keys map to matching names and colour variants, including Jason and Lucia variants when supplied. Unmatched items use a category icon.
 
 MIT License
 
