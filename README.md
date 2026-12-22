@@ -65,6 +65,7 @@ The main switches come first in `config.lua`. Scroll down for spawn coordinates,
 | Setting | What it controls |
 | --- | --- |
 | `serverName`, `accent` | Server branding and six-digit hex colour |
+| `background` | Editor background, rails, toolbar and shop panel. Use a dark six-digit hex colour for light text, e.g. `#112637`. Defaults to `#101115`. Restart the resource after changing it. |
 | `debug` | Defaults to false. Enables IDs, Clothing Lab, client diagnostics, room capture and shop surveying. |
 | `fastLoad` | true for verified outfit replay, 'capture' to record only, false for the legacy path |
 | `combinedSelector`, `lastLocation` | Combine character and spawn selection and offer a saved location |
