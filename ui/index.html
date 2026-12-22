@@ -141,7 +141,7 @@
                     <div id="frames">
                         <button data-frame="face">Face</button><button data-frame="upper">Upper body</button><button data-frame="legs">Legs</button><button data-frame="feet">Feet</button><button data-frame="body">Full body</button>
                     </div>
-                    <div class="lens"><button id="turnLeft" aria-label="Rotate left">↶</button><button id="turnRight" aria-label="Rotate right">↷</button><label title="Character light brightness. Set to zero to turn off.">Light<input id="light" type="range" min="0" max="5" step=".1" value="2.4"></label>
+                    <div class="lens"><button id="turnLeft" aria-label="Rotate left">↶</button><button id="turnRight" aria-label="Rotate right">↷</button>
                     <label>Zoom<input id="zoom" type="range" min=".7" max="1.6" step=".01" value="1.24"></label><label id="bmOrbitRow" hidden>Camera angle<input id="bmOrbit" type="range" min="-180" max="180" step="1" value="0"><output id="bmDegrees" for="bmOrbit">0°</output></label><button id="homeCamera">Reset view</button></div>
                 </div>
                 <div class="hint">Drag to rotate &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Ctrl + Z to undo</div>
@@ -190,7 +190,7 @@
                 </div>
             </div>
             <div id="mapViewport" aria-label="Leonida map">
-                <div id="mapCanvas"><div id="mapPins"></div></div>
+                <div id="mapCanvas"><img src="media/leonida.webp" alt="Leonida, north up" draggable="false"><div id="mapPins"></div></div>
                 <span class="north" aria-hidden="true">N</span>
                 <div class="mapCaption"><span class="arrivalKicker">ARRIVAL POINT</span><strong id="mapName"></strong></div>
             </div>
