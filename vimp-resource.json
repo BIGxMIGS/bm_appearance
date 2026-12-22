@@ -1,7 +1,7 @@
 {
   "name": "bm_appearance",
   "title": "BM Appearance",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "kind": "server",
   "summary": "Create characters, choose a spawn, browse 113 shop locations and save outfits in a personal wardrobe.",
   "authors": [
