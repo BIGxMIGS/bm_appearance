@@ -8,7 +8,7 @@ local heldPed
 local camera, viewForward, viewPed
 local placement, previewSite, preparedLast
 local staging = false
-local pedTurn, framing, zoom, brightness = 0, 'body', 1.24, 2.4
+local pedTurn, framing, zoom = 0, 'body', 1.24
 local currentLook, pedMenu, selectedCitizen
 local centreX,centreY,aspect,freeHeight,freeWidth=0.5,0.5,16/9,1,1
 local frames = {
@@ -233,42 +233,7 @@ local function entryLoop()
     end
 end
 CreateThread(entryLoop)
--- A transient local fill light follows the lens as the camera orbits.
--- Draw independently so lighting cannot interrupt the preview loop.
-CreateThread(function()
-    local warned=false
-    local function illuminate(c)
-        if not DrawLightWithRange then return false end
-        local dx=c.tx+c.x*c.distance-anchor.x
-        local dy=c.ty+c.y*c.distance-anchor.y
-        local length=math.sqrt(dx*dx+dy*dy)
-        if length<.01 then return true end
-        dx,dy=dx/length,dy/length
-        -- Keep both lamps between the lens and the selected area, including close-ups.
-        local depth=math.min(.94,length*.72)
-        local z=anchor.z+frames[framing].height
-        local key=vector3(anchor.x+(dx+.32*dy)*depth,anchor.y+(dy-.32*dx)*depth,z+.36*depth)
-        local fill=vector3(anchor.x+(.62*dx-.64*dy)*depth,anchor.y+(.62*dy+.64*dx)*depth,z+.03)
-        local power=brightness*(1.65+.55*brightness)*depth*depth
-        DrawLightWithRange(key,255,247,235,5.5,power)
-        DrawLightWithRange(fill,229,240,255,4.5,power*.46)
-        return true
-    end
-    while true do
-        local c=appliedLens
-        if opened and inEntry and camera and c and anchor
-            and brightness>0 then
-            local ok,result=pcall(illuminate,c)
-            if (not ok or not result) and not warned then
-                warned=true
-                print('[BM] Character lighting unavailable',tostring(result))
-                SendNUIMessage({type='creatorHint',message='This client could not draw the character light.'})
-            end
-        end
-        Wait(0)
-    end
-end)
-
+-- Use the scene lighting throughout the preview, including camera resets.
 local function leaveVehicle(ped)
     if not IsPedInAnyVehicle(ped, false, false, false) then return true end
     FreezeEntityPosition(ped, false)
@@ -2578,7 +2543,7 @@ RegisterNetEvent('bm_appearance:pedMenu',function(ticket,id,row,rules)
     hold(ped)
     focus(true)
     viewForward,viewPed=nil,nil
-    pedTurn,framing,zoom,brightness=0,'body',1.24,2.4
+    pedTurn,framing,zoom=0,'body',1.24
     CreateThread(entryLoop)
     SendNUIMessage({type='bmPedMenu',id=id,row=row,rules=rules})
 end)
@@ -2757,7 +2722,7 @@ RegisterNUICallback('characterScene', function(data, reply)
         if not camera then return reply({ok = false}) end
         pedTurn = (pedTurn + (data.turn == 'left' and -30 or data.turn == 'right' and 30 or 0)) % 360
         if data.reset then
-            pedTurn,zoom,brightness,framing=0,1.24,data.roster and 3.7 or 2.4,'body'
+            pedTurn,zoom,framing=0,1.24,'body'
             if lostFrames>=5 then
                 if DoesCamExist(camera) then DestroyCam(camera,false) end
                 camera,viewForward=nil,nil
@@ -2771,7 +2736,6 @@ RegisterNUICallback('characterScene', function(data, reply)
         end
         if frames[data.frame] then framing = data.frame end
         if tonumber(data.zoom) then zoom = math.max(0.7,math.min(1.6,data.zoom)) end
-        if tonumber(data.light) then brightness = math.max(0,math.min(5,tonumber(data.light))) end
         if tonumber(data.angle) then pedTurn = data.angle % 360 end
         if data.turn or data.angle or data.reset then posePreview(PlayerPedId(),false) end
         if data.frame then
@@ -2802,7 +2766,6 @@ RegisterNUICallback('characterScene', function(data, reply)
                 pcall(warm.room)
                 previewSite=destination
                 pedTurn,zoom,framing,viewForward=0,1.24,'body',nil
-                brightness=3.7
                 if framePreview(false,destination) then
                     Wait(0)
                     SendNUIMessage({type='bmRoomLive'})
@@ -2927,7 +2890,7 @@ RegisterNUICallback('characterScene', function(data, reply)
                     Wait(0)
                 end
             end
-            if data.reposition then pedTurn, zoom, brightness,viewForward = 0, 1.24, data.roster and 3.7 or 2.4,nil end
+            if data.reposition then pedTurn, zoom,viewForward = 0, 1.24,nil end
             if frames[data.frame] then framing = data.frame end
             if action == 'preview' then
                 posePreview(ped,true)
@@ -3110,7 +3073,7 @@ RegisterNetEvent('bm_appearance:backToSlots',function(ticket)
     selectedCitizen=nil
     activeTicket,currentLook,heldPed,placement=nil,nil,nil,nil
     if BMOutfit then BMOutfit.clear() end
-    pedTurn,framing,zoom,brightness=0,'body',1.24,2.4
+    pedTurn,framing,zoom=0,'body',1.24
     TriggerEvent('bm_appearance:leavingCharacter')
     hold(PlayerPedId())
     CreateThread(entryLoop)

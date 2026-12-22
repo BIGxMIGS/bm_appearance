@@ -99,6 +99,8 @@ The sections below include historical bindings and links to earlier versions. Re
 
 ## Camera and lighting
 
+The creator uses existing scene lighting and leaves the world clock unchanged.
+
 The preview monitors `IsCamRendering(camera)` (0x3AC92C60BBEA0759) when available and updates its anchor when the ped moves or turns. Thumbnails use local sheets.
 
 The preview measures the character position with `Citizen.InvokeNative(0x3374F13934AF2850, vector3(x,y,z), Citizen.PointerValueFloat(), Citizen.PointerValueFloat())` (GetScreenCoordFromWorldCoord). Two nearby samples give the horizontal and vertical screen scale. Correction stops after three attempts or when centred. Invalid samples leave the geometric camera placement in place.
@@ -116,9 +118,6 @@ The preview measures the character position with `Citizen.InvokeNative(0x3374F13
 | `SetCamActive(camera, true)` | Game `0x9EC7FF3778D6A435` | Activate the preview camera. | [Client](../client/main.lua) |
 | `RenderScriptCams(enabled, false, 0, true, false, 0)` | Game `0x1B6BD1B0CCD7EE98` | Switch between scripted and gameplay rendering. | [Client](../client/main.lua) |
 | `DestroyCam(camera, false)` | Game `0x2802AEBAB1981F49` | Release the preview camera. | [Client](../client/main.lua) |
-| `GetClockHours()`, `GetClockMinutes()` | Game | Remember the local time when entering daylight preview. | [client/main.lua](../client/main.lua) |
-| `SetClockTime(h,m,0,false)` | Game | Set preview daylight locally. Light at zero or closing restores world time. | [client/main.lua](../client/main.lua) |
-| `TriggerEvent('bm_appearance:studioClock',active)` | VI:MP | Let cooperating local clock scripts defer time resets for up to five seconds at a time. | [client/main.lua](../client/main.lua) |
 
 ## Loading and browser interface
 

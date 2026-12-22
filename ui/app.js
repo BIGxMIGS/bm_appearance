@@ -1314,10 +1314,7 @@ document.addEventListener('keydown',e=>{
     if(e.ctrlKey&&e.key.toLowerCase()==='y'){e.preventDefault();$('redo').click()}
 });
 let drag,angle=0,update;
-for(const id of ['zoom','light']){
-    const input=$(id);
-    bindRange(input.closest('label'),input);
-}
+bindRange($('zoom').closest('label'),$('zoom'));
 const area=$('rotateArea');
 function endOrbit(e){
     if(!drag || (e?.pointerId!=null && drag.id!==e.pointerId))return;
@@ -1579,8 +1576,8 @@ async function openEditor(slot) {
     $('back').title='';
     body=bodyOf(row);
     resetPedFilters();
-    form.reset();$('light').value=2.4;$('zoom').value=$('zoom').defaultValue;
-    for(const id of ['zoom','light'])$(id).refreshFill();
+    form.reset();$('zoom').value=$('zoom').defaultValue;
+    $('zoom').refreshFill();
     const readOnly = Boolean(row?.preset && !rules.editing);
     $('identity').hidden = Boolean(row);
     $('identity').disabled = Boolean(row);
@@ -1784,13 +1781,12 @@ async function setFrame(value) {
     }
 }
 for (const button of $('frames').children) button.onclick = ()=>setFrame(button.dataset.frame);
-for (const key of ['zoom','light']) $(key).oninput = ()=>scene('camera',{[key]:Number($(key).value)});
+$('zoom').oninput = ()=>scene('camera',{zoom:Number($('zoom').value)});
 $('homeCamera').onclick = () => {
     angle=0;$('zoom').value = $('zoom').defaultValue;
-    $('light').value = 2.4;
     frame = 'body';
     markFrame();
-    for(const id of ['zoom','light'])$(id).refreshFill();
+    $('zoom').refreshFill();
     void scene('camera',{reset:true});
 };
 $('reset').onclick = ()=>run(()=>resetLook?.id===targetPreset
@@ -2058,7 +2054,6 @@ function returnToSlots(){
     form.reset();
     $('backToSlots').disabled=false;
     $('zoom').value=$('zoom').defaultValue;
-    $('light').value=2.4;
     show('loading');
     start();
 }
