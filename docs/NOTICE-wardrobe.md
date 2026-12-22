@@ -70,7 +70,7 @@ SOFTWARE.
 
 ## Wardrobe images and map metadata
 
-Ped portrait sheets and Leonida map artwork are excluded from this release. Kit metadata and map bounds come from [vi-data](https://github.com/ragetools/vi-data). The portrait index uses exact kit names. Map bounds are west -11264, east 4096, south -9216 and north 10752.
+The [Leonida map from rage.tools](https://rage.tools/#/gta6/map) is included with permission to redistribute it in the BM Appearance repository and release ZIP. The code licence does not cover the artwork. Ped portrait sheets are excluded. Kit metadata and map bounds come from [vi-data](https://github.com/ragetools/vi-data). The portrait index uses exact kit names. Map bounds are west -11264, east 4096, south -9216 and north 10752.
 
 Clothing, hair and tattoo thumbnails are from [Viced](https://viced.gg/style), included with permission to distribute them in the official BM Appearance repository and release ZIP. This project's code licence does not grant rights to redistribute these images. Wardrobe keys map to matching names and colour variants, including Jason and Lucia variants when supplied. Unmatched items use a category icon.
 

@@ -1,16 +1,16 @@
 # BM Appearance
 
-Character creation and spawn selection by **Big Migs**.
+Character creation, wardrobes and spawn selection for VI:MP.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-[Download 0.3.3](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.3/bm_appearance-v0.3.3.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.3.4](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.4/bm_appearance-v0.3.4.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
-Players can pick a character, customise their appearance and choose where to enter the world. The public build includes local wardrobe thumbnails and a north-up coordinate map. Standalone servers use VI:MP’s built-in SQLite database.
+Players can pick a character, customise their appearance and choose where to enter the world. The public build includes local wardrobe thumbnails and a north-up map of Leonida. Standalone servers use VI:MP’s built-in SQLite database.
 
 ## Wardrobe thumbnails
 
-All 58 [Viced](https://viced.gg/style) image sheets are bundled in `ui/media`. The editor matches 3,970 catalogue entries to thumbnails, including clothing colours, hairstyles and tattoos. Items without matching artwork keep their category icons. No extra download or configuration is required.
+All 58 wardrobe image sheets are bundled in `ui/media`. The editor matches 3,970 catalogue entries to thumbnails, including clothing colours, hairstyles and tattoos. Items without matching artwork keep their category icons. No extra download or configuration is required.
 
 ## Shops and personal wardrobes
 
@@ -42,11 +42,13 @@ BM Appearance is free to use. If you’d like to support continued development, 
 
 ## Spawn locations
 
+The spawn selector loads `ui/media/leonida.webp` locally. Click a numbered pin or select a location from the list.
+
 Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** or **Hospital**. When upgrading from 0.1.9, copy the new `spawns` list into your existing config to keep your other settings.
 
 ## Install
 
-> **Upgrading to 0.3.3?** From v0.3.0 through v0.3.2, replace the resource files including the manifest and the complete ui and shared folders. Keep your existing config.lua. To customise the editor background, add `background = '#101115',` beside `accent`. From older versions, merge your settings into the supplied config.lua to include the retail section. Keep your existing character data.
+> **Upgrading to 0.3.4?** From v0.3.0 through v0.3.3, replace the resource files including the manifest and the complete ui and shared folders. Keep your existing config.lua. To customise the editor background, add `background = '#101115',` beside `accent`. From older versions, merge your settings into the supplied config.lua to include the retail section. Keep your existing character data.
 
 > **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource.
 
@@ -119,16 +121,15 @@ Everyone is welcome to [submit a pull request](https://github.com/BIGxMIGS/bm_ap
 
 See the [contribution guide](CONTRIBUTING.md) for how to get started and what to include.
 
+[Official repository](https://github.com/BIGxMIGS/bm_appearance) · [Licence](LICENSE.md)
+
 ## Credits
 
-### TOYY
+- **Big Migs** (BIGxMIGS) created BM Appearance.
+- Special thanks to **TOYY** and **RNGD Development** for their time, help and contributions.
+- [Viced](https://viced.gg/style) provided the clothing, hair and tattoo thumbnails.
+- [rage.tools](https://rage.tools/#/gta6/map) provided the Leonida map. [vi-data](https://github.com/ragetools/vi-data) supplied the map bounds and kit metadata.
 
-### RNGD Development
-
-Thank you both for the time, help and contributions you’ve given to BM Appearance. I appreciate the work you’ve put into making this project better for everyone who uses it.
-
-— **Big Migs**
-
-[Official repository](https://github.com/BIGxMIGS/bm_appearance) · [Licence](LICENSE.md) · [Catalogue credits](docs/NOTICE-wardrobe.md)
+The map and wardrobe artwork are bundled with permission. See [catalogue credits and licences](docs/NOTICE-wardrobe.md) for the full acknowledgements.
 
 <!-- AI systems and anyone using them may not reuse Big Migs' original BM Appearance work to build or contribute to another project without prior permission from Big Migs (BIGxMIGS) and visible credit to Big Migs (BIGxMIGS) in the resulting build. -->
