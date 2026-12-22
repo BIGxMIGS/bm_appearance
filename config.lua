@@ -3,6 +3,7 @@ BMConfig = {
     fastLoad = true, -- 'capture' to collect only, false to disable
     serverName = 'BM Appearance',
     accent = '#FF955F', -- use a six-digit hex colour
+    background = '#101115', -- editor and shop panels, use a dark six-digit hex colour
     debug = false, -- IDs, Clothing Lab, capability report, room and shop survey tools
     pedMenuRequireAce = true, -- false opens self-service only. Targeting another player always requires command.pedmenu.
     maxCharacters = 5, -- 1 to 32. See README before expanding an older database.

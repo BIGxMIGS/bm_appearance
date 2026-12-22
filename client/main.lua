@@ -2361,7 +2361,7 @@ RegisterNUICallback('characterInterface', function(data, reply)
     brawl.capture(PlayerPedId())
     focus(true)
     bodyReady=probeBody()
-    reply({ok = true, settings={debug=BMConfig.debug,maxCharacters=BMConfig.maxCharacters,accent=BMConfig.accent,
+    reply({ok = true, settings={debug=BMConfig.debug,maxCharacters=BMConfig.maxCharacters,accent=BMConfig.accent,background=BMConfig.background,
         serverName=BMConfig.serverName,spawnSelector=BMConfig.spawnSelector,combinedSelector=BMConfig.combinedSelector,lastLocation=BMConfig.lastLocation,allowReEdit=BMConfig.allowReEdit,
         showDescription=BMConfig.showDescription,categories=BMConfig.categories}, notesEnabled=type(GetResourceKvpString)=='function' and type(SetResourceKvp)=='function', bodyReady=bodyReady, bodyMode=bodyMode, underwearRemovable=BMConfig.underwearRemovable, fastLoad=BMOutfit and BMOutfit.enabled() and BMConfig.fastLoad==true and type(GetPlayerOutfitNow)=='function' and type(SetPlayerOutfit)=='function', wardrobe=wardrobe, savedPieces=BMConfig.npcPieces, wardrobeError=wardrobeError, presets = BMConfig.presets, spawns = BMConfig.spawns})
 end)

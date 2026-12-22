@@ -23,6 +23,7 @@ function configureInterface(settings){
     const root=document.documentElement;
     root.toggleAttribute('data-debug',options.debug===true);
     if(/^#[a-f0-9]{6}$/i.test(options.accent))root.style.setProperty('--bm-accent',options.accent);
+    root.style.setProperty('--bm-background',/^#[a-f0-9]{6}$/i.test(options.background)?options.background:'#101115');
     for(const label of document.querySelectorAll('[data-server]'))label.textContent=options.serverName;
     $('description').parentElement.hidden=!options.showDescription;
     $('characterBio').hidden=!options.showDescription;
@@ -413,7 +414,9 @@ function tryUniform(set){
     }
     run(()=>changeLook(targetPreset,next,true,body,set));
 }
-const selectableModel=item=>!item.savedOnly && allowed(item) && !(item.starterBody && rules.disabled[item.portrait]);
+// Old servers may send the retired Quick Select entries without savedOnly.
+const retiredPreset=/^(?:man|woman)-(?:casual|weekend|evening|sport|street|trail|yoga|club|local|golf|city)$/;
+const selectableModel=item=>!item.savedOnly && !retiredPreset.test(item.id) && allowed(item) && !(item.starterBody && rules.disabled[item.portrait]);
 function listChoices() {
     if(category==='Outfits')return workOutfits();
     if (category === 'Appearance') return presets.filter(selectableModel);

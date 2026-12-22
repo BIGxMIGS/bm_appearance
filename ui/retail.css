@@ -1,8 +1,8 @@
-#bmPanel{width:min(440px,90vw);max-height:76vh;overflow:auto;background:#14171dfc;color:#fafafa;border:1px solid #ffffff32;border-radius:16px;padding:20px;font:500 15px/1.45 system-ui;box-shadow:0 16px 70px #0009}
+#bmPanel{width:min(440px,90vw);max-height:76vh;overflow:auto;background:var(--bm-background,#101115);color:#fafafa;border:1px solid #ffffff32;border-radius:16px;padding:20px;font:500 15px/1.45 system-ui;box-shadow:0 16px 70px #0009}
 #bmPanel::backdrop{background:#090c125e}
 #bmPanel header{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff22;padding-bottom:12px;margin-bottom:8px}
 #bmPanel strong{font-size:20px}
-#bmPanel button,#bmPanel input{border:1px solid #ffffff20;padding:10px;border-radius:8px;background:#282e38;color:#fff;text-align:left}
+#bmPanel button,#bmPanel input{border:1px solid #ffffff20;padding:10px;border-radius:8px;background:color-mix(in srgb,var(--bm-background,#101115) 89%,white);color:#fff;text-align:left}
 #bmPanel button:hover,#bmPanel button:focus-visible,#bmTools{color:#12151c;background:var(--bm-accent,#ff955f)}
 #bmContent{display:grid;gap:6px}
 #bmContent .bmLine{padding:6px 0;color:#dadfe7}

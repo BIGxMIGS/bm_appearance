@@ -2,7 +2,7 @@ fx_version 'cerulean'
 game 'gta5'
 author 'BIGxMIGS'
 description 'BM Appearance | Standalone character selection, wardrobe and spawn'
-version '0.3.2'
+version '0.3.3'
 shared_scripts {'config.lua','shared/catalogue.lua','shared/wear_slots.lua','shared/shops.lua','shared/outfit.lua'}
 server_scripts {'server/shops.lua','server/main.lua'}
 client_scripts {'client/shops.lua','client/inventory.lua','client/outfit.lua','client/main.lua'}

@@ -16,7 +16,7 @@ local rows = assert(json.decode(assert(LoadResourceFile(GetCurrentResourceName()
 local seen = {}
 -- Recognise legacy IDs even when upgrading with an older config.lua.
 local legacy = {}
-for _, style in ipairs({'casual','weekend','evening','sport','street','trail','yoga','club','local'}) do
+for _, style in ipairs({'casual','weekend','evening','sport','street','trail','yoga','club','local','golf','city'}) do
     legacy['man-'..style],legacy['woman-'..style] = true,true
 end
 for _, preset in ipairs(BMConfig.presets) do
