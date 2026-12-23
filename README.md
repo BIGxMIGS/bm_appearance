@@ -4,9 +4,22 @@ Character creation, wardrobes and spawn selection for VI:MP.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-[Download 0.3.4](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.4/bm_appearance-v0.3.4.zip) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.3.5](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.5/bm_appearance-v0.3.5.zip) · [VI:MP resource file](vimp-resource.json) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build includes local wardrobe thumbnails and a north-up map of Leonida. Standalone servers use VI:MP’s built-in SQLite database.
+
+## Server update alerts
+
+At startup and every 24 hours, the server checks the latest published release on [GitHub Releases](https://github.com/BIGxMIGS/bm_appearance/releases). Each message includes the release link.
+
+| Console message | Meaning |
+| --- | --- |
+| 🟢 **UP TO DATE** | Your installed version matches the latest release. |
+| 🔴 **UPDATE AVAILABLE** | A newer release is available. The message shows both versions. |
+| 🟢 **AHEAD OF RELEASE** | Your local version is newer than the published release. |
+| 🟡 **CHECK UNAVAILABLE** | Check the releases page manually. The resource continues to run. |
+
+Colours require an ANSI-compatible console. The server requests public release metadata only. It sends no player data and never installs updates. When publishing a release, use a tag such as `v0.3.5` and match the version in both manifests.
 
 ## Wardrobe thumbnails
 
@@ -48,7 +61,9 @@ Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** o
 
 ## Install
 
-> **Upgrading to 0.3.4?** From v0.3.0 through v0.3.3, replace the resource files including the manifest and the complete ui and shared folders. Keep your existing config.lua. To customise the editor background, add `background = '#101115',` beside `accent`. From older versions, merge your settings into the supplied config.lua to include the retail section. Keep your existing character data.
+Keep both manifests together in the resource root. The minimum VI:MP version listed in vimp-resource.json is 0.3.5-beta.6.
+
+> **Upgrading to 0.3.5?** From v0.3.0 through v0.3.4, replace the resource files including the manifest and the complete ui and shared folders. Keep your existing config.lua. To customise the editor background, add `background = '#101115',` beside `accent`. From older versions, merge your settings into the supplied config.lua to include the retail section. Keep your existing character data.
 
 > **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource.
 
@@ -86,7 +101,7 @@ The main switches come first in `config.lua`. Scroll down for spawn coordinates,
 | `peds`, `clothing` | Set catalogue IDs to false to hide them. Keep at least one compatible ped enabled. |
 | `presets` | Keep legacy IDs for saved characters. The original 18 preset IDs are unavailable for new selections. |
 
-Last position is sampled every 15 seconds in the main routing bucket and on logout when last mode is enabled. Abrupt disconnects may use an earlier sample.
+Last position is sampled every five seconds in the main routing bucket and on logout when last mode is enabled. Abrupt disconnects may use an earlier sample.
 
 ## Commands and ACE
 
