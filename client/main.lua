@@ -24,7 +24,7 @@ local frames = {
 local function setLayout(layout)
     if type(layout)~='table' then return end
     local function clamp(v,lo,hi,default) return math.min(hi,math.max(lo,tonumber(v) or default)) end
-    centreX=clamp(layout.x,0.15,0.88,0.5)
+    centreX=clamp(layout.x,0.15,0.97,0.5)
     centreY=clamp(layout.y,0.15,0.85,0.5)
     aspect=clamp(layout.aspect,0.6,5,16/9)
     freeHeight=clamp(layout.h,0.28,1,1)
@@ -61,7 +61,25 @@ local function freePose()
     posedPed=nil
 end
 
+local warm={models={},attempts=0}
+function warm.stopLean()
+    local ped=warm.lean
+    warm.lean=nil
+    if ped and ped==PlayerPedId() and DoesEntityExist(ped) then
+        pcall(ClearPedTasksImmediately,ped,false,false)
+    end
+end
+function warm.startLean(ped)
+    local site=previewSite
+    if not site or not site.wall or not site.scenario or not TaskStartScenarioInPlaceHash then return end
+    freePose()
+    SetEntityHeading(ped,site.heading)
+    ClearPedTasksImmediately(ped,false,false)
+    local ok=pcall(TaskStartScenarioInPlaceHash,ped,site.scenario,-1,true,false,0,false)
+    if ok then warm.lean=ped end
+end
 local function posePreview(ped,force)
+    if previewSite and previewSite.wall and not pedMenu then return end
     local site=pedMenu or previewSite
     if not site or ped==0 or not DoesEntityExist(ped) then return end
     if posedPed~=ped then
@@ -103,6 +121,9 @@ local function posePreview(ped,force)
 end
 
 local function clearCamera()
+    if warm.clearWall then warm.clearWall() end
+    warm.stopLean()
+    warm.flying=nil
     freePose()
     releaseRoom()
     previewSite,appliedLens=nil,nil
@@ -114,7 +135,7 @@ end
 
 -- Keep at most the five saved models resident during selection. No
 -- character is activated and no preview outfit is published on this path.
-local warm={models={},attempts=0}
+
 -- Request the fixed interior while the UI is fetching the character list.
 function warm.room()
     local site=BMConfig.room
@@ -220,10 +241,16 @@ local function entryLoop()
         local ped = PlayerPedId()
         if opened and ped ~= 0 and DoesEntityExist(ped) then hold(ped) end
         if warm.loadingRoster then pcall(warm.mask,ped) end
-        if opened and camera then
+        if opened and camera and not warm.flying then
             -- VI:MP freeroam can drop script rendering without deactivating the handle.
             -- Keep the same transform during outfit loads and renew only while open.
             RenderScriptCams(true,false,0,true,false,0)
+            if warm.middle and not staging and GetGameTimer()>=(warm.nextCheck or 0) then
+                warm.nextCheck=GetGameTimer()+750
+                for _,item in pairs(warm.extras) do
+                    if item.ped and warm.visibilityWarning(item.ped) then warm.showExtra(item) end
+                end
+            end
             if framePreview and not staging then
                 posePreview(ped,false)
                 framePreview(true)
@@ -310,6 +337,7 @@ local function place(ped, destination)
             end
         until GetGameTimer()>=deadline
         ClearFocus()
+        if destination.wall then return false end
         return place(ped,BMConfig.fixedSpawn)
     end
     if destination.interior then
@@ -1966,11 +1994,12 @@ framePreview=function(refresh,room)
     if not room and (ped == 0 or not DoesEntityExist(ped)) then return false end
     local newCamera=not camera or not DoesCamExist(camera)
     if newCamera then refresh=false end
-    local at=room and vector3(room.x,room.y,room.z) or GetEntityCoords(ped,false)
+    local site=room or (previewSite and previewSite.wall and previewSite)
+    local at=site and vector3(site.x,site.y,site.z) or GetEntityCoords(ped,false)
     -- Keep the lens facing the original pose across turns and model swaps.
     local forward=viewForward
     if not forward and (pedMenu or previewSite) then
-        local angle=(pedMenu or previewSite).heading+math.rad(pedMenu and pedMenu.orbit or 0)
+        local angle=(pedMenu or previewSite).heading+math.rad(pedMenu and pedMenu.orbit or (previewSite and previewSite.wall and warm.orbit) or 0)
         forward={x=-math.sin(angle),y=math.cos(angle)}
     end
     if not forward then
@@ -2044,7 +2073,12 @@ framePreview=function(refresh,room)
         (framing=='face' and 0.42 or 0.9)/(span*freeWidth*aspect))/zoom
     -- The roster's shorter viewport used to push the lens through the studio wall.
     -- Keep the projected height by changing FOV instead of backing out of the room.
-    if previewSite and previewSite.fixed and not pedMenu and distance>2.55 then
+    local group=site and site.wall and warm.orbit==0 and warm.middle
+    if group then
+        -- Use the clear width beside the drawer, allowing for shoulders and the end-slot pan.
+        local width=math.min(freeWidth,.68)
+        distance=math.max(distance,2*(group.radius*1.24+.38)/(width*aspect*span))
+    elseif previewSite and previewSite.fixed and not pedMenu and distance>2.55 then
         local height=distance*span
         distance=2.55
         fov=math.min(78,math.deg(2*math.atan(height/(2*distance))))
@@ -2052,13 +2086,14 @@ framePreview=function(refresh,room)
     end
     -- In the two covered views, measure the actual screen axes from a
     -- centred lens first. Later views reuse the measured horizontal scale.
-    local measure=not room and not warm.loadingRoster and not samePed and not pedMenu and Citizen and Citizen.PointerValueFloat
+    local measure=not site and not warm.loadingRoster and not samePed and not pedMenu and Citizen and Citizen.PointerValueFloat
     local shift=(centreX-0.5)*span*distance*aspect
     if not samePed then horizontalScale=nil end
     shift=shift*(horizontalScale or 1)
     local tx,ty=at.x+y*shift,at.y-x*shift
+    -- The UI supplies the selected tile centre. Keep the full wall-slot offset.
     local tz=at.z+frame.height+(centreY-0.5)*span*distance
-    calibration={x=x,y=y,span=span,distance=distance,tx=tx,ty=ty,tz=tz,wait=3,tries=15,report=changedView}
+    calibration={fov=fov,x=x,y=y,span=span,distance=distance,tx=tx,ty=ty,tz=tz,wait=3,tries=15,report=changedView}
     if measure then
         -- The predicted offset is the fallback when the projection native is unavailable.
         calibration.fallback={x=tx,y=ty}
@@ -2078,6 +2113,10 @@ framePreview=function(refresh,room)
         camera=created
     end
     appliedLens,lostFrames=calibration,0
+    -- Wall slots have fixed world targets. Projecting PlayerPedId after a pan
+    -- would drag the lens back to the character owning the player handle.
+    if site and site.wall then calibration=nil end
+    if warm.previous then return true end
     SetCamCoord(camera,lens,false)
     SetCamFov(camera,fov)
     PointCamAtCoord(camera,vector3(tx,ty,tz))
@@ -2183,6 +2222,123 @@ local function shape(ped,values)
     if not ped or ped==0 or not DoesEntityExist(ped) then return false end
     local ok,result,available=pcall(applyShape,ped,values)
     return ok and result==true,ok and available or nil
+end
+-- Stand-ins are local CreatePed entities only. Never pass one to player outfit or ownership code.
+warm.extras={}
+function warm.removeExtra(key)
+    local item=warm.extras[key]
+    warm.extras[key]=nil
+    if item and item.ped and item.ped~=PlayerPedId() and DoesEntityExist(item.ped) then
+        pcall(DeletePed,item.ped)
+    end
+end
+function warm.clearWall()
+    for key in pairs(warm.extras) do warm.removeExtra(key) end
+    warm.previous,warm.owner,warm.signature,warm.middle=nil,nil,nil,nil
+end
+function warm.wallSite(i)
+    local s=BMConfig.selector
+    local d=(1-i)*(s.spacing or 1.15)
+    return {wall=true,fixed=true,exact=true,heading=s.heading,scenario=s.scenario,
+        x=s.x+d*math.cos(s.heading),y=s.y+d*math.sin(s.heading),z=s.z}
+end
+function warm.layoutKey(data)
+    local keys={}
+    for i,r in ipairs(data.lineup or {}) do keys[i]=r.key end
+    return table.concat(keys,'|')
+end
+function warm.arrange(data)
+    local list=type(data.lineup)=='table' and data.lineup or {}
+    local total=math.min(#list,tonumber(BMConfig.maxCharacters) or 5,32)
+    local selected,others=nil,{}
+    for i=1,total do
+        local r=list[i]
+        if type(r)=='table' and type(r.key)=='string' then
+            local site=warm.wallSite(i)
+            if r.key==data.wallKey then selected=site
+            else
+                local preset=BMConfig.find(BMConfig.presets,r.preset)
+                if preset then others[r.key]={site=site,model=preset.model,body=r.body} end
+            end
+        end
+    end
+    for k,v in pairs(warm.extras) do
+        local nextItem=others[k]
+        if not nextItem or nextItem.site.y~=v.site.y or (v.ped and not DoesEntityExist(v.ped)) then warm.removeExtra(k) end
+    end
+    warm.owner={key=data.wallKey,site=selected or warm.wallSite(1)}
+    warm.signature=warm.layoutKey(data)
+    warm.middle=total>1 and warm.wallSite((total+1)/2) or nil
+    if warm.middle then warm.middle.radius=(total-1)*(BMConfig.selector.spacing or 1.15)/2 end
+    return warm.owner.site,others
+end
+-- Match VI:MP's remote ped setup. CreatePed may return a hidden or alpha-zero ped.
+function warm.showExtra(item)
+    local ped=item and item.ped
+    if not ped or ped==PlayerPedId() or not DoesEntityExist(ped) then return false end
+    if SetEntityVisible then pcall(SetEntityVisible,ped,true) end
+    if SetEntityAlpha then pcall(SetEntityAlpha,ped,255,false) end
+    return not warm.visibilityWarning(ped)
+end
+function warm.populate(others)
+    if CreatePed and DeletePed then
+        for key,item in pairs(others) do
+            if not warm.extras[key] then
+                warm.extras[key]=item
+                CreateThread(function()
+                    if warm.extras[key]~=item then return end
+                    local s=item.site
+                    local ok,ped=pcall(CreatePed,4,item.model,s.x,s.y,s.z,s.heading,false,false)
+                    if not ok or not ped or ped==0 or ped==PlayerPedId() then
+                        if warm.extras[key]==item then warm.extras[key]=nil end
+                        return
+                    end
+                    if warm.extras[key]~=item then pcall(DeletePed,ped) return end
+                    item.ped=ped
+                    warm.showExtra(item)
+                    local ready=pcall(function()
+                        FreezeEntityPosition(ped,true)
+                        pcall(SetEntityInvincible,ped,true)
+                        if SetBlockingOfNonTemporaryEvents then pcall(SetBlockingOfNonTemporaryEvents,ped,true) end
+                        if SetPedCanRagdoll then pcall(SetPedCanRagdoll,ped,false) end
+                        SetEntityCoordsNoOffset(ped,vector3(s.x,s.y,s.z),false,false,false,-1.0)
+                        SetEntityHeading(ped,s.heading)
+                        shape(ped,item.body or {})
+                        if s.scenario and TaskStartScenarioInPlaceHash then
+                            pcall(TaskStartScenarioInPlaceHash,ped,s.scenario,-1,true,false,0,false)
+                        end
+                        warm.showExtra(item)
+                    end)
+                    if not ready and warm.extras[key]==item then warm.removeExtra(key) end
+                end)
+            end
+        end
+    end
+    local untilMs=GetGameTimer()+5000
+    while opened and inEntry and GetGameTimer()<untilMs do
+        local pending=false
+        for _,item in pairs(warm.extras) do if not item.ped then pending=true break end end
+        if not pending then break end
+        Wait(25)
+    end
+end
+function warm.pan()
+    local a,b=warm.previous,appliedLens
+    warm.previous=nil
+    if not a or not b or a==b then return end
+    local duration=math.min(1200,BMConfig.selector.panMs or 480)
+    local start=GetGameTimer()
+    while duration>0 and camera and opened and inEntry do
+        local t=math.min(1,math.max(0,(GetGameTimer()-start)/duration))
+        local f=t*t*(3-2*t)
+        local function blend(x,y) return x+(y-x)*f end
+        local tx,ty,tz=blend(a.tx,b.tx),blend(a.ty,b.ty),blend(a.tz,b.tz)
+        SetCamCoord(camera,vector3(tx+blend(a.x*a.distance,b.x*b.distance),ty+blend(a.y*a.distance,b.y*b.distance),tz),false)
+        PointCamAtCoord(camera,vector3(tx,ty,tz))
+        SetCamFov(camera,blend(a.fov or 42,b.fov or 42))
+        if t>=1 then break end
+        Wait(0)
+    end
 end
 local function probeBody()
     bodyMode=nil
@@ -2322,12 +2478,12 @@ RegisterNUICallback('characterInterface', function(data, reply)
         return reply({ok=true, waiting=true})
     end
     if not catalogueReady() then return reply({ok=true, waiting=true}) end
-    pcall(warm.room)
+    if not BMConfig.selector then pcall(warm.room) end
     brawl.capture(PlayerPedId())
     focus(true)
     bodyReady=probeBody()
     reply({ok = true, settings={debug=BMConfig.debug,maxCharacters=BMConfig.maxCharacters,accent=BMConfig.accent,background=BMConfig.background,
-        serverName=BMConfig.serverName,spawnSelector=BMConfig.spawnSelector,combinedSelector=BMConfig.combinedSelector,lastLocation=BMConfig.lastLocation,allowReEdit=BMConfig.allowReEdit,
+        serverLogo=BMConfig.serverLogo,serverName=BMConfig.serverName,spawnSelector=BMConfig.spawnSelector,combinedSelector=BMConfig.combinedSelector,lastLocation=BMConfig.lastLocation,allowReEdit=BMConfig.allowReEdit,
         showDescription=BMConfig.showDescription,categories=BMConfig.categories}, notesEnabled=type(GetResourceKvpString)=='function' and type(SetResourceKvp)=='function', bodyReady=bodyReady, bodyMode=bodyMode, underwearRemovable=BMConfig.underwearRemovable, fastLoad=BMOutfit and BMOutfit.enabled() and BMConfig.fastLoad==true and type(GetPlayerOutfitNow)=='function' and type(SetPlayerOutfit)=='function', wardrobe=wardrobe, savedPieces=BMConfig.npcPieces, wardrobeError=wardrobeError, presets = BMConfig.presets, spawns = BMConfig.spawns})
 end)
 
@@ -2548,6 +2704,11 @@ RegisterNetEvent('bm_appearance:pedMenu',function(ticket,id,row,rules)
     SendNUIMessage({type='bmPedMenu',id=id,row=row,rules=rules})
 end)
 
+RegisterNUICallback('arrivalReady', function(_, reply)
+    reply({ok=opened})
+    if opened then TriggerEvent('bm_appearance:interfaceReady') end
+end)
+
 RegisterNUICallback('characterScene', function(data, reply)
     if not opened or not inEntry or type(data) ~= 'table' or staging then return reply({ok = false}) end
     local action = data.action
@@ -2719,6 +2880,11 @@ RegisterNUICallback('characterScene', function(data, reply)
     end
     if action=='camera' or action=='preview' then setLayout(data.layout) end
     if action == 'camera' then
+        if warm.flying then return reply({ok=false}) end
+        if camera and previewSite and previewSite.wall and (data.turn or data.reset) then
+            warm.orbit=data.reset and 0 or math.max(-55,math.min(55,(warm.orbit or 0)+(data.turn=='left' and -18 or 18)))
+            viewForward=nil
+        end
         if not camera then return reply({ok = false}) end
         pedTurn = (pedTurn + (data.turn == 'left' and -30 or data.turn == 'right' and 30 or 0)) % 360
         if data.reset then
@@ -2744,7 +2910,7 @@ RegisterNUICallback('characterScene', function(data, reply)
         return reply({ok=framePreview(),frame=framing})
     end
     local preset = BMConfig.find(BMConfig.presets, data.preset)
-    local destination = action == 'preview' and (BMConfig.room or BMConfig.studio) or (BMConfig.spawnSelector and BMConfig.find(BMConfig.spawns,data.destination) or (not BMConfig.spawnSelector and data.spawnPoint))
+    local destination = action == 'preview' and ((data.roster and not pedMenu and BMConfig.selector) or BMConfig.room or BMConfig.studio) or (BMConfig.spawnSelector and BMConfig.find(BMConfig.spawns,data.destination) or (not BMConfig.spawnSelector and data.spawnPoint))
     if action=='stage' and BMConfig.spawnSelector and data.destination=='__last' then
         destination=preparedLast and preparedLast.ticket==data.ticket and preparedLast.point
     end
@@ -2757,16 +2923,46 @@ RegisterNUICallback('characterScene', function(data, reply)
         local sceneStarted=GetGameTimer()
         local warning,bodyControls,hairProfile,styleProfile,unsupported
         local ran, success, problem, unchanged, conflict = pcall(function()
+            local others
+            -- A healthy lineup has a fixed owner and one local ped per remaining slot.
+            local switching=warm.rosterView and warm.owner and data.wallKey and camera
+                and DoesCamExist(camera) and warm.signature==warm.layoutKey(data)
+            if switching then
+                local owner=warm.owner.key==data.wallKey
+                local item=owner and warm.owner or warm.extras[data.wallKey]
+                if owner or warm.showExtra(item) then
+                    warm.previous=appliedLens
+                    previewSite=item.site
+                    warm.orbit,viewForward,framing=0,nil,'body'
+                    if not framePreview(false,previewSite) then return false,'Camera unavailable' end
+                    return true
+                end
+                -- Only promote a slot to the player if its local spawn failed.
+                print('[bm_appearance] Wall ped unavailable, using player preview')
+            end
+            if action=='preview' and not pedMenu then
+                warm.stopLean()
+                warm.orbit=0
+                if warm.rosterView and BMConfig.selector then
+                    if switching then warm.previous=appliedLens else clearCamera() end
+                    destination,others=warm.arrange(data)
+                    if switching then warm.populate(others) end
+                    data.reposition=true
+                elseif previewSite~=destination then
+                    clearCamera()
+                    data.reposition=true
+                end
+            end
             -- Aim at the room itself before waiting for model or clothing streaming.
             if action=='preview' and data.roster and not pedMenu and destination.fixed then
                 warm.loadingRoster=true
                 pcall(warm.mask,PlayerPedId())
                 local at=vector3(destination.x,destination.y,destination.z)
                 SetFocusPosAndVel(at,vector3(0.0,0.0,0.0))
-                pcall(warm.room)
+                if destination.interior then pcall(warm.room) end
                 previewSite=destination
                 pedTurn,zoom,framing,viewForward=0,1.24,'body',nil
-                if framePreview(false,destination) then
+                if not warm.previous and framePreview(false,destination) then
                     Wait(0)
                     SendNUIMessage({type='bmRoomLive'})
                 end
@@ -2808,8 +3004,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             -- In-place edits and actual spawn placement keep their own paths.
             if action=='preview' and not pedMenu then
                 if not camera or data.reposition or not previewSite then
-                    -- Reuse the streamed room when moving from selection into editing.
-                    destination=previewSite or destination
+                    -- Always place at the requested scene, including after an editor round trip.
                     local placed,spot=place(ped,destination)
                     if not placed and destination.fixed then
                         return false,'Studio collision or interior not ready. Retry the preview.'
@@ -2826,6 +3021,7 @@ RegisterNUICallback('characterScene', function(data, reply)
                     if not placed then return false,'The preview location could not load.' end
                     destination=spot or destination
                     previewSite=destination
+                    if others and not switching then warm.populate(others) end
                 end
             end
             if BMConfig.clothingAfterEntry=='inventory' then
@@ -2878,6 +3074,14 @@ RegisterNUICallback('characterScene', function(data, reply)
                 if not accepted then warning='Body preview unavailable on this model.' end
             end
             if action=='stage' then
+                if camera and previewSite and previewSite.wall and BMConfig.departWall and BMConfig.arrival.enabled then
+                    warm.flying=true
+                    local lens=appliedLens
+                    local ok,travel=pcall(BMConfig.departWall,camera,previewSite,destination,lens,function() return opened and inEntry and camera~=nil end,warm.stopLean)
+                    if not ok or not travel then warm.flying=nil end
+                end
+                warm.stopLean()
+                warm.clearWall()
                 if not place(ped,destination) then
                     return false,'The location is taking too long to load. Try another spawn.'
                 end
@@ -2897,6 +3101,7 @@ RegisterNUICallback('characterScene', function(data, reply)
                 for attempt=1,12 do
                     if not opened or PlayerPedId()~=ped then break end
                     if framePreview() then
+                        if warm.previous then return true end
                         if not pedMenu and data.reposition then
                             for i=1,12 do
                                 if not calibration or not opened or not camera then break end
@@ -2910,7 +3115,7 @@ RegisterNUICallback('characterScene', function(data, reply)
                 end
                 return false, 'The preview camera could not start. Try again.'
             end
-            clearCamera()
+            if not warm.flying then clearCamera() end
             placement = {ticket = data.ticket, destination = destination, travelWarning=reader.hasNpc(data.wear) and warning}
             return true
         end)
@@ -2931,6 +3136,15 @@ RegisterNUICallback('characterScene', function(data, reply)
             local checked,issue=pcall(warm.visibilityWarning,preview)
             if checked and issue then warning=issue..(warning and (' '..warning) or '') end
         end
+        if ran and success and warm.rosterView and not warm.lean then pcall(warm.startLean,PlayerPedId()) end
+        if warm.previous then
+            if ran and success and camera and opened and inEntry then
+                local moved=pcall(warm.pan)
+                if not moved then pcall(framePreview,false,previewSite) end
+            end
+            warm.previous=nil
+        end
+        if warm.flying and not (ran and success) then clearCamera() end
         staging = false
         if not ran then
             print(('[bm_appearance] Character scene failed: %s'):format(success))
@@ -2964,6 +3178,11 @@ RegisterNUICallback('characterRequest', function(data, reply)
         local ped=PlayerPedId()
         CreateThread(function()
             local ok,o=pcall(BMOutfit.forSave,ped,preset and preset.model,data)
+            if not pending or pending.id~=request then return end
+            if (not ok or not o) and BMConfig.fastLoad==true then
+                pending=nil
+                return reply({ok=false,error='Outfit or body incomplete. Wait for the model to load or reset the preview, then save again.'})
+            end
             if ok then data.outfit=o end
             send()
         end)
@@ -3037,6 +3256,7 @@ RegisterNetEvent('bm_appearance:characterResponse', function(request, response)
         if destination then TriggerEvent('playerSpawned', destination) end
         brawl.refresh()
         appearanceApplied('entry')
+        if destination and BMConfig.beginArrival then BMConfig.beginArrival() end
         if travelWarning then SendNUIMessage({type='creatorHint',message=travelWarning..' Use /bmrefit to retry.'}) end
     end
     reply(response)
@@ -3074,6 +3294,7 @@ RegisterNetEvent('bm_appearance:backToSlots',function(ticket)
     activeTicket,currentLook,heldPed,placement=nil,nil,nil,nil
     if BMOutfit then BMOutfit.clear() end
     pedTurn,framing,zoom=0,'body',1.24
+    if BMConfig.endArrival then BMConfig.endArrival() end
     TriggerEvent('bm_appearance:leavingCharacter')
     hold(PlayerPedId())
     CreateThread(entryLoop)

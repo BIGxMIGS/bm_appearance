@@ -1,0 +1,149 @@
+/* Only the character and destination views. */
+#app.roster.roster-covering:not(.room-live){background:transparent}
+#app.roster .masthead{position:absolute;inset:4vh 4vw auto;width:auto;justify-content:flex-start;gap:2vw;border:none;z-index:5;padding:0}
+#app.roster #location{display:none}
+#app.roster #languagePicker{margin-left:auto}
+#app.roster .creator-credit{font-size:10px}
+#app.roster .brand{font-size:clamp(18px,1.6vw,32px);text-transform:uppercase}
+#app.roster{padding:0;display:block;background:transparent;overflow:hidden}
+#app.roster #picker{width:100%;height:100dvh;display:block;border:0;border-radius:0;box-shadow:none;background:transparent}
+#app.roster #rosterPreview{position:absolute;inset:0;background:none;border:0;pointer-events:none}
+#app.roster #rosterScene{inset:13% 27% 19% 31%}
+#app.roster .rosterTools,#app.roster .rosterOrbit{pointer-events:auto;right:auto;left:4vw;top:auto;bottom:27%;background:transparent;box-shadow:none;border:0;padding:0}
+#app.roster .rosterOrbit{bottom:19%;background:#080e1c94}
+#app.roster .identityCaption{left:4vw;right:auto;bottom:auto;top:35%;width:26vw}
+#app.roster .identityCaption h2{font-size:clamp(26px,3.2vw,72px);font-weight:900;text-transform:uppercase;line-height:1.01;white-space:normal;overflow-wrap:anywhere}
+#app.roster #characterBio{max-width:23vw}
+#app.roster #rosterFallback{background:transparent;left:36%;right:30%;text-shadow:0 2px 9px black}
+#app.roster.room-live #rosterFallback{left:52%;right:auto;background:#101629d9}
+#app.roster .rosterMenu{display:contents}
+#app.roster .rosterMenu>.arrivalHead{position:absolute;left:4vw;top:17%;width:26vw}
+#app.roster .rosterMenu h1{font-size:clamp(21px,2vw,45px);letter-spacing:-.045em}
+#app.roster #slotGrid{position:absolute;left:4vw;bottom:5vh;width:70vw;height:clamp(64px,10vh,94px);display:flex;gap:.65vw;overflow:auto;scrollbar-width:thin;z-index:3}
+#app.roster #slotGrid button{flex:1 0 clamp(120px,12.75vw,340px);padding:0 .8vw;gap:.6vw;border-radius:12px;background:#101424cd;border:1px solid #ffffff38}
+#app.roster #slotGrid button[aria-pressed=true]{background:#fff7ee;color:#111321;border-color:white;box-shadow:inset 0 -4px var(--bm-accent)}
+#app.roster #slotGrid button[aria-pressed=true] .arrivalDetail{color:#454451}
+#app.roster #slotGrid button:hover{border-color:var(--bm-accent)}
+#app.roster #slotGrid .arrivalNumber{width:auto;height:auto;background:transparent;color:inherit;font-size:12px}
+#app.roster #slotGrid .arrivalName{font-size:clamp(12px,.94vw,19px)}
+#app.roster #slotGrid .arrivalDetail{font-size:clamp(10px,.75vw,15px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#app.roster #slotGrid .arrivalTick{display:none}
+#app.roster #continue{position:absolute;right:4vw;bottom:5vh;height:clamp(64px,10vh,94px);width:19vw;background:var(--bm-accent);color:#181121;z-index:3;font-size:clamp(14px,1.14vw,22px)}
+#app.roster.joint #spawn{position:absolute;inset:16% 4vw 20% auto;width:24vw;height:auto;background:#0b1021da;border:1px solid #ffffff2a;border-radius:18px;grid-template-rows:minmax(0,1fr) auto}
+#app.roster.joint #spawn .arrival{max-height:36vh;min-height:0}
+#app.roster.joint #spawnGrid{overflow:auto;max-height:26vh}
+#app.roster.joint #spawnGrid button{border-radius:7px;background:#ffffff0a}
+#app.roster.joint #spawnGrid button[aria-pressed=true]{background:#ffffff1d}
+#app.roster #status:not(:empty){position:fixed;top:12vh;left:32vw;max-width:36vw;border-radius:10px;padding:10px;background:#101424ee;text-align:center}
+
+
+
+
+
+
+
+#app.transit:not([hidden])::after{content:'';position:fixed;inset:0;background:#101424 url(media/leonida.webp) center/cover;animation:depart 1.6s ease-out forwards;z-index:999}
+#app.transit #routeLabel{display:block;position:fixed;top:12%;left:0;right:0;text-align:center;color:white;text-shadow:0 3px 24px #000;font-size:clamp(25px,3vw,72px);text-transform:uppercase;font-weight:900;letter-spacing:.03em;z-index:1000;pointer-events:none}
+#routeLabel{display:none}
+@keyframes depart{from{opacity:0;transform:scale(2.4)}to{opacity:1;transform:scale(1);filter:brightness(1.6)}}
+@media(max-width:1150px){#app.roster.joint #spawn{width:27vw;right:2vw}#app.roster #slotGrid{width:71vw}#app.roster #slotGrid button{flex-basis:13.5vw}#app.roster #slotGrid .arrivalNumber{display:none}#app.roster #slotGrid .arrivalInfo{overflow:hidden}#app.roster .creator-credit{display:none}}
+@media(max-height:690px){#app.roster .rosterOrbit{bottom:18%}#app.roster .rosterTools{bottom:28%}#app.roster .identityCaption h2{font-size:24px}#app.roster .rosterMenu>.arrivalHead{top:15%}}
+@media(prefers-reduced-motion:reduce){#app.transit:not([hidden])::after{animation:none}}
+/* Keep the selector inside the viewport even with the combined menu enabled. */
+body:has(#app.roster:not([hidden])){overflow:hidden}
+#app.roster{position:fixed;inset:0;min-height:0;padding:0;--card-h:clamp(60px,9vh,94px);--rail:4vh}
+#app.joint.roster{padding:0}
+#app.roster #picker{position:absolute;inset:0;width:100%;height:100%;max-width:none}
+
+#app.roster .masthead{right:26vw;top:3vh}
+#app.roster #slotGrid{width:71vw;height:var(--card-h);bottom:var(--rail);overflow-y:hidden}
+#app.roster #slotGrid button{flex:1 0 0;min-width:0}
+#app.roster #slotGrid.manySlots button{flex:0 0 19%}
+#app.roster #slotGrid .arrivalInfo{overflow:hidden}
+#app.roster #continue{bottom:var(--rail);height:var(--card-h);width:19vw}
+#app.roster #rosterPreview{overflow:visible;z-index:4}
+#app.roster .rosterTools{left:var(--action-x,4vw);bottom:calc(var(--rail) + var(--card-h) + 10px);gap:6px}
+#app.roster .rosterTools button{background:var(--bm-accent,#ff955f);color:#17131a;border:0;font-weight:750;height:clamp(34px,4.5vh,46px);padding:0 .9em;font-size:clamp(12px,.86vw,17px)}
+#app.roster .rosterTools #removeSlot{padding:0;width:clamp(34px,4.5vh,46px)}
+#app.roster .rosterTools button:hover:not(:disabled){background:#fff4e9;color:#151423}
+#app.roster .rosterTools #removeSlot:hover:not(:disabled){background:#ff6660;color:#17131a}
+#app.roster .rosterOrbit{bottom:calc(var(--rail) + var(--card-h) + clamp(34px,4.5vh,46px) + 24px)}
+#app.roster.joint #spawn{right:4vw;width:24vw;bottom:calc(var(--rail) + var(--card-h) + 14px)}
+@media(max-width:1350px){#app.roster #slotGrid :is(.arrivalNumber,.slotPlus){display:none}#app.roster .creator-credit{display:none}}
+@media(max-width:1000px){#app.roster #languagePicker{margin-left:0}#app.roster #arrivalNav{display:none}}
+/* Mural selection. Keep the centre open and group actions with the active octagon. */
+#app.roster{--octagon:clamp(68px,min(7vw,10vh),114px);--tool:clamp(24px,calc(var(--octagon)*.28),36px);--rail:4vh}
+
+#app.roster #rosterScene{inset:10% 29% 25% 29%}
+#app.roster .rosterOrbit{bottom:calc(var(--rail) + var(--octagon) + 2vh);left:50%;transform:translateX(-50%);border:1px solid #ffffff29;background:#080e1ccd;border-radius:22px;padding:2px}
+#app.roster .rosterOrbit button{border-radius:20px}
+#app.roster #slotGrid{left:22vw;width:56vw;height:calc(var(--octagon) + 6px);align-items:center;justify-content:safe center;gap:clamp(8px,1.2vw,24px);padding:0 3px}
+#app.roster #slotGrid button.arrivalCard{flex:0 0 var(--octagon);height:var(--octagon);position:relative;display:grid;place-items:center;isolation:isolate;padding:0;border:0;box-shadow:none;border-radius:0;background:#ffffff61;color:white;clip-path:polygon(29.29% 0,70.71% 0,100% 29.29%,100% 70.71%,70.71% 100%,29.29% 100%,0 70.71%,0 29.29%)}
+#app.roster #slotGrid button.arrivalCard:before{content:'';position:absolute;inset:2px;background:#121827;clip-path:inherit;z-index:-1}
+#app.roster #slotGrid button.arrivalCard[aria-pressed=true]{margin-right:0;background:#fff1e9;color:#17131a}
+#app.roster #slotGrid button.arrivalCard[aria-pressed=true]:before{background:var(--bm-accent)}
+#app.roster #slotGrid button.arrivalCard:is(:focus-visible,:hover){background:var(--bm-accent)}
+#app.roster #slotGrid button.arrivalCard:focus-visible:before{inset:5px}
+#app.roster #slotGrid button.arrivalCard .arrivalNumber{display:block;font-size:calc(var(--octagon)*.32);font-weight:850;line-height:1}
+#app.roster #slotGrid :is(.slotPlus,.arrivalInfo,.arrivalTick){display:none}
+#app.roster #rosterPreview .rosterTools{position:fixed;top:var(--action-y);bottom:auto;left:var(--action-x);flex-direction:column;gap:3px}
+#app.roster #rosterPreview .rosterTools button{display:grid;place-items:center;padding:0;width:var(--tool);height:var(--tool);min-height:0;border-radius:24%}
+#app.roster .rosterTools button svg{width:51%;stroke:currentColor;stroke-width:1.9;fill:none;stroke-linejoin:round;stroke-linecap:round}
+#app.roster #continue{width:16vw;height:clamp(44px,6.5vh,74px);bottom:var(--rail)}
+#app.roster.joint #spawn{bottom:calc(var(--rail) + clamp(44px,6.5vh,74px) + 2vh)}
+#app.transit:not([hidden]){background:transparent}
+#app.transit:not([hidden])::after{display:none}
+#app.transit>:not(#routeLabel){visibility:hidden}
+#app.transit #routeLabel{top:auto;bottom:7vh;font-size:clamp(17px,2vw,36px)}
+@media(max-width:1100px){#app.roster #slotGrid{left:18vw;width:61vw}#app.roster #continue{padding:.55em}}
+
+
+#app.roster,#app.roster.roster-covering:not(.room-live),#app.transit:not([hidden]){background:transparent}
+#app.roster #rosterPreview .rosterTools button{clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%);border-radius:0}
+#app.roster #rosterPreview .rosterTools #removeSlot{background:#d92739;color:#fff}
+#app.roster #rosterPreview .rosterTools #removeSlot:hover{background:#ff4254}
+#app.roster #rosterPreview .rosterTools{filter:drop-shadow(0 1px 3px #060910bc)}
+
+
+/* One creator drawer for the roster and combined arrival screen. */
+#app.roster{--drawer-width:clamp(318px,28vw,54vh);--entry-pad:calc(var(--drawer-width)*.05)}
+#app.roster .masthead{display:contents}
+#app.roster .masthead>div:first-child,#app.roster #byline,#app.roster #characterBio{display:none}
+#app.roster #languagePicker{position:fixed;right:26vw;top:3vh;z-index:4;margin:0}
+#app.roster #characterPanel{
+ position:absolute;inset:0 auto 0 0;width:var(--drawer-width);z-index:4;
+ display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+ background:var(--bm-background,#101115);border-right:1px solid #ffffff14;
+ color:#f7f6f4;overflow:auto;box-shadow:5px 0 20px #0002
+}
+#characterPanel .entryBrand{display:flex;align-items:center;gap:1vw;padding:1.7vh var(--entry-pad);border-bottom:1px solid #ffffff19}
+#characterPanel .entryBrand small{display:block;margin-top:.4vh;font-size:clamp(13px,1.55vh,26px);color:#bac2cd;font-weight:400}
+#characterPanel .entryBrand h1,#app.roster #characterPanel h2{margin:0;font-weight:750;font-size:clamp(20px,2.55vh,44px);letter-spacing:-.035em;line-height:1.15;overflow-wrap:anywhere}
+#characterPanel .entryBrand strong{font:inherit;color:var(--bm-accent)}
+#characterPanel #citizenLabel{font-size:clamp(11px,1.34vh,24px);color:var(--bm-accent);font-weight:650}
+#app.roster #characterPanel .identityCaption{position:static;width:auto;padding:1.6vh 5%;background:none;text-shadow:none;border-bottom:1px solid #ffffff19}
+#app.roster #characterPanel h2{margin-top:.45vh;text-transform:none;white-space:normal}
+#characterStats:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr);gap:.55vh 1em;margin:1.25vh 0 0;padding-top:1.25vh;border-top:1px solid #ffffff21;font-size:clamp(13px,1.55vh,26px)}
+#characterStats dt{color:#bac2cd}
+#characterStats dd{margin:0;text-align:right;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#app.roster.joint #characterPanel #spawn{position:static;width:100%;height:auto;min-height:0;background:none;border:none;border-radius:0;grid-template-columns:100%;grid-template-rows:minmax(0,1fr) auto;padding:1.5vh 5%;gap:1.5vh}
+#app.roster.joint #spawn #mapViewport{grid-area:1/1;min-height:0;height:100%;width:100%;border:1px solid #ffffff20;border-radius:10px}
+#app.roster.joint #spawn .arrival{grid-area:2/1;padding:0;border:0;gap:1.1vh;background:none;max-height:none}
+#app.roster.joint #spawn .arrivalHead h1{font-size:clamp(17px,2vh,36px);letter-spacing:-.03em;margin:0}
+#app.roster.joint #spawnGrid{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:clamp(36px,4.8vh,76px);gap:.65vh;max-height:24vh}
+#app.roster.joint #spawnGrid button{padding:0 .5em;gap:.4em;background:#ffffff0e;border:1px solid #ffffff12}
+#app.roster.joint #spawnGrid button[aria-pressed=true]{background:color-mix(in srgb,var(--bm-accent) 14%,transparent);border-color:var(--bm-accent)}
+#app.roster.joint #spawnGrid .arrivalName{font-size:clamp(12px,1.4vh,23px);white-space:normal;line-height:1.1}
+#app.roster.joint #spawnGrid .arrivalNumber{font-size:clamp(10px,1.15vh,18px)}
+#entryFooter{grid-row:4;padding:1.45vh 5%;border-top:1px solid #ffffff19}
+#app.roster #entryFooter #continue{position:static;width:100%;height:clamp(42px,5.5vh,86px);border-radius:8px;font-size:clamp(16px,1.8vh,32px)}
+#app.roster #rosterScene{inset:10% 3vw 25% calc(var(--drawer-width) + 3vw)}
+#app.roster .rosterOrbit{left:calc(50% + var(--drawer-width)/2)}
+#app.roster #slotGrid{left:calc(var(--drawer-width) + 1vw);width:calc(98vw - var(--drawer-width))}
+
+#app.roster #slotGrid button.archivedSlot{color:#92939d}
+#app.roster #slotGrid button.archivedSlot:hover{background:#ff4254}
+.archiveBin{position:absolute;right:1%;top:50%;transform:translateY(-50%);width:var(--tool);height:var(--tool);background:#d92739;color:white;display:grid;place-items:center;clip-path:inherit}
+.archiveBin svg{width:54%;fill:none;stroke:currentColor;stroke-width:1.9}
+
+#characterPanel .entryBrand img{width:5.6vh;height:5.6vh;flex:none;object-fit:contain}

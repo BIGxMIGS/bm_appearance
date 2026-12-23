@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-media>
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,6 +11,8 @@
     <script src="app.js" defer></script>
     <link rel="stylesheet" href="retail.css">
     <script src="retail.js" defer></script>
+    <link rel="stylesheet" href="selector.css">
+    <script defer src="selector.js"></script>
 </head>
 <body>
     <main id="app" hidden>
@@ -31,13 +33,8 @@
             <button type="button" id="retry" hidden>Try again</button>
         </section>
 
-        <section id="picker" hidden aria-labelledby="rosterTitle">
+        <section id="picker" hidden aria-label="Character selection">
             <div class="arrival rosterMenu">
-                <div class="arrivalHead">
-                    <span class="arrivalKicker">LEONIDA &nbsp; / &nbsp; CHARACTERS</span>
-                    <h1 id="rosterTitle">Who’s playing?</h1>
-                    <p id="slotCount"></p>
-                </div>
                 <div id="slotGrid" role="group" aria-label="Character slots"></div>
                 <button type="button" id="continue">Choose spawn <span aria-hidden="true">→</span></button>
             </div>
@@ -45,7 +42,7 @@
                 <div id="rosterScene"></div>
                 <div id="rosterFallback"></div>
                 <div class="rosterTools">
-                    <button type="button" id="editAppearance">Edit appearance</button>
+                    <button type="button" id="editAppearance" aria-label="Edit appearance"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 16 12-12 4 4-12 12-5 1zM14 6l4 4"/></svg></button>
                     <button type="button" id="removeSlot" title="Remove character" aria-label="Remove character">
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7"/></svg>
                     </button>
@@ -58,6 +55,12 @@
                 <div class="identityCaption">
                     <span id="citizenLabel" class="arrivalKicker"></span>
                     <h2 id="characterName"></h2>
+                    <dl id="characterStats">
+                        <dt>Bank:</dt><dd id="characterBank"></dd>
+                        <dt>Cash:</dt><dd id="characterCash"></dd>
+                        <dt>Job:</dt><dd id="characterJob"></dd>
+                        <dt>Gang:</dt><dd id="characterGang"></dd>
+                    </dl>
                     <p id="characterBio"></p>
                 </div>
             </div>

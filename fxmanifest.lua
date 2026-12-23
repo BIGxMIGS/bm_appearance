@@ -1,14 +1,31 @@
 fx_version 'cerulean'
 game 'gta5'
 author 'BIGxMIGS'
-description 'BM Appearance | Standalone character selection, wardrobe and spawn'
-version '0.3.5'
+description 'BM Appearance | Cinematic character selection, wardrobe and spawn'
+version '0.3.6'
 shared_scripts {'config.lua','shared/catalogue.lua','shared/wear_slots.lua','shared/shops.lua','shared/outfit.lua'}
 server_scripts {'server/shops.lua','server/main.lua','server/version.lua'}
-client_scripts {'client/shops.lua','client/inventory.lua','client/outfit.lua','client/main.lua'}
+client_scripts {'client/shops.lua','client/inventory.lua','client/outfit.lua','client/arrival.lua','client/main.lua'}
 ui_page 'ui/index.html'
-files {'shared/item_slots.json','shared/compatibility.json','shared/branches.json','shared/desks.json','shared/retail.json','ui/retail.js','ui/retail.css','shared/npc_models.json','ui/index.html','ui/style.css','lang/languages.js','ui/app.js','shared/wardrobe.json',
+files {'logo/*.png','logo/*.jpg','logo/*.jpeg','logo/*.webp','shared/item_slots.json','shared/compatibility.json','shared/branches.json','shared/desks.json','shared/retail.json','ui/retail.js','ui/retail.css','shared/npc_models.json','ui/index.html','ui/selector.css','ui/selector.js','ui/style.css','lang/languages.js','ui/app.js','shared/wardrobe.json',
     'ui/portraits.js',
+    'ui/media/peds-0.webp',
+    'ui/media/peds-1.webp',
+    'ui/media/peds-2.webp',
+    'ui/media/peds-3.webp',
+    'ui/media/peds-4.webp',
+    'ui/media/peds-5.webp',
+    'ui/media/peds-6.webp',
+    'ui/media/peds-7.webp',
+    'ui/media/peds-8.webp',
+    'ui/media/peds-9.webp',
+    'ui/media/peds-10.webp',
+    'ui/media/peds-11.webp',
+    'ui/media/peds-12.webp',
+    'ui/media/peds-13.webp',
+    'ui/media/peds-14.webp',
+    'ui/media/peds-15.webp',
+    'ui/media/peds-16.webp',
     'ui/media/leonida.webp',
     'ui/wardrobe-art.js',
     'ui/media/style-0.webp',
