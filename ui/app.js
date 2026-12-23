@@ -12,7 +12,7 @@ const combined=()=>options.spawnSelector&&options.combinedSelector;
 function layoutPicker(){
     const joint=!!combined();
     $('app').classList.toggle('joint',joint);
-    if(joint)$('picker').append($('spawn'));
+    if(joint)$('entryFooter').before($('spawn'));
     else $('status').before($('spawn'));
     $('spawn').hidden=!joint;
     $('continue').firstChild.textContent=joint||!options.spawnSelector?'Enter city ':'Choose spawn ';
@@ -25,6 +25,20 @@ function configureInterface(settings){
     if(/^#[a-f0-9]{6}$/i.test(options.accent))root.style.setProperty('--bm-accent',options.accent);
     root.style.setProperty('--bm-background',/^#[a-f0-9]{6}$/i.test(options.background)?options.background:'#101115');
     for(const label of document.querySelectorAll('[data-server]'))label.textContent=options.serverName;
+    const brand=document.querySelector('.entryBrand');
+    if(brand){
+        brand.querySelector('img')?.remove();
+        const file=options.serverLogo;
+        if(typeof file==='string'&&/^[a-zA-Z0-9_-]+\.(png|jpe?g|webp)$/.test(file)){
+            const logo=new Image();
+            logo.alt='';
+            logo.hidden=true;
+            logo.onload=()=>{logo.hidden=false};
+            logo.onerror=()=>logo.remove();
+            brand.prepend(logo);
+            logo.src='../logo/'+file;
+        }
+    }
     $('description').parentElement.hidden=!options.showDescription;
     $('characterBio').hidden=!options.showDescription;
     $('editAppearance').hidden=!options.allowReEdit;
@@ -267,6 +281,7 @@ function span(css, text) {
     return element;
 }
 
+function wallKey(row){return String(row.citizen_id)+'/'+String(row.revision||0)+'/'+row.preset}
 async function selectSlot(slot) {
     $('app').classList.remove('room-live');
     selected = slot;
@@ -275,7 +290,9 @@ async function selectSlot(slot) {
     $('continue').disabled = $('removeSlot').disabled;
     $('editAppearance').disabled = !options.allowReEdit || $('removeSlot').disabled;
     if(!options.allowReEdit&&!rows.get(slot)?.preset)$('continue').disabled=true;
-    $('editAppearance').textContent = !rules.editing && rows.get(slot)?.preset ? 'Preview character' : 'Edit appearance';
+    const editLabel=!rules.editing && rows.get(slot)?.preset ? 'Preview character' : 'Edit appearance';
+    $('editAppearance').title=editLabel;
+    $('editAppearance').setAttribute('aria-label',editLabel);
     const row=rows.get(slot);
     const valid=row&&!row.archived;
     if(combined()){
@@ -287,14 +304,23 @@ async function selectSlot(slot) {
     $('characterName').textContent=valid?row.first_name+' '+row.last_name:'';
     $('characterBio').textContent=valid?row.description||'':'';
     $('characterBio').title=$('characterBio').textContent;
+    $('characterStats').hidden=!valid;
+    const money=value=>'$'+(Number.isFinite(value)?value:0).toLocaleString('en-US');
+    const label=(value,fallback)=>typeof value==='string'&&value.trim()||fallback;
+    $('characterBank').textContent=money(row?.bank);
+    $('characterCash').textContent=money(row?.cash);
+    $('characterJob').textContent=label(row?.job,'Unemployed');
+    $('characterGang').textContent=label(row?.gang,'Not affiliated');
     $('app').classList.add('roster-covering');
     if(!valid||!row.preset){
         $('rosterFallback').textContent=valid?'Choose an appearance':rows.size<options.maxCharacters?'Choose an empty slot':'No active characters';
         await scene('close');
         return;
     }
-    $('rosterFallback').textContent='Loading character…';
-    const result=await scene('preview',{preset:row.preset,outfit:row.outfit,citizen_id:row.citizen_id,revision:row.revision,body:row.body,hair:row.hair,styles:row.styles,wear:row.wear,frame:'body',reposition:true,roster:true});
+    $('rosterFallback').textContent='';
+    const lineup=[...rows.values()].filter(r=>r.preset&&!r.archived).sort((a,b)=>a.slot-b.slot)
+        .map(r=>({key:wallKey(r),preset:r.preset,body:r.body}));
+    const result=await scene('preview',{lineup,wallKey:wallKey(row),preset:row.preset,outfit:row.outfit,citizen_id:row.citizen_id,revision:row.revision,body:row.body,hair:row.hair,styles:row.styles,wear:row.wear,frame:'body',reposition:true,roster:true});
     $('app').classList.remove('room-live');
     if(result.ok) $('app').classList.remove('roster-covering');
     else {
@@ -307,16 +333,20 @@ async function selectSlot(slot) {
 async function picker() {
     $('app').classList.add('roster-covering');
     show('picker');
-    $('slotCount').textContent = rows.size + ' of '+options.maxCharacters+' slots used';
+
     $('slotGrid').classList.toggle('manySlots',options.maxCharacters>5);
     $('slotGrid').replaceChildren();
-    for (let slot = 1; slot <= options.maxCharacters; slot++) {
+    const slots=Array.from({length:options.maxCharacters},(_,i)=>i+1);
+    const available=slots.find(slot=>!rows.has(slot));
+    const visible=slots.filter(slot=>rows.has(slot));
+    if(available)visible.push(available);
+    for (const slot of visible) {
         const row = rows.get(slot);
         const card = document.createElement('button');
         card.type = 'button';
         card.className='arrivalCard'+(row?'':' vacant');
         card.dataset.slot=slot;
-        card.disabled=Boolean(row?.archived);
+        card.disabled=Boolean(row?.archived&&!rules.permanentDelete);
         const info=span('arrivalInfo','');
         const name=row?row.first_name+' '+row.last_name:'Create character';
         info.append(span('arrivalName',name));
@@ -327,14 +357,26 @@ async function picker() {
         const icon=span(row?'arrivalTick':'slotPlus',row?'✓':'+');
         icon.setAttribute('aria-hidden','true');
         card.title=name;
-        card.append(span('arrivalNumber',String(slot).padStart(2,'0')),info,icon);
+        const initials=row?[row.first_name,row.last_name].map(s=>Array.from(s||'')[0]||'').join('').toUpperCase():'+';
+        card.setAttribute('aria-label',name+(row?.archived?' (archived)':''));
+        card.append(span('arrivalNumber',initials),info,icon);
+        if(row?.archived && rules.permanentDelete){
+            card.classList.add('archivedSlot');
+            card.title='Delete archived character '+name;
+            card.setAttribute('aria-label',card.title);
+            const bin=span('archiveBin','');
+            bin.append($('removeSlot').querySelector('svg').cloneNode(true));
+            card.append(bin);
+        }
         card.addEventListener('click', () => {
             if (busy) return;
+            if (row?.archived) return confirmRemoval(row);
             if (row && selected===slot && !$('app').classList.contains('roster-covering'))return;
             if (row) run(()=>selectSlot(slot));
             else run(() => openEditor(slot));
         });
         $('slotGrid').append(card);
+
     }
     await selectSlot(selected);
     $('slotGrid').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
@@ -356,6 +398,10 @@ async function loadSlots(preferred, toSpawn = false) {
             if (toSpawn && rows.has(selected)) await openSpawn();
             else if (rows.size) await picker();
             else await openEditor(1);
+            // Allow the final preview or the empty-account editor to paint before releasing the join screen.
+            requestAnimationFrame(()=>requestAnimationFrame(()=>{
+                if (!$('app').hidden && $('loading').hidden) post('arrivalReady',{}).catch(()=>{});
+            }));
             return;
         }
         if (!result.loading) throw new Error(result.error || 'Could not load your character slots.');
@@ -1894,10 +1940,12 @@ $('partIds').onclick=()=>run(async()=>{
 });
 $('selectReport').onclick=()=>{$('partReport').focus();$('partReport').select()};
 $('closeParts').onclick=()=>$('partsDialog').close();
-$('removeSlot').onclick = ()=>{
-    if (busy) return;
-    const row = rows.get(selected);
-    $('removeTitle').textContent = 'Remove '+row.first_name+' '+row.last_name+'?';
+let removal;
+$('removeSlot').onclick = ()=>confirmRemoval(rows.get(selected));
+function confirmRemoval(row){
+    if (busy || !row || (row.archived&&!rules.permanentDelete)) return;
+    removal=row;
+    $('removeTitle').textContent = (row.archived?'Delete archived character ':'Remove ')+row.first_name+' '+row.last_name+'?';
     $('archiveWarning').hidden=!!rules.permanentDelete;
     $('deleteWarning').hidden=!rules.permanentDelete;
     $('confirmRemove').textContent=rules.permanentDelete?'Delete permanently':'Remove character';
@@ -1907,16 +1955,19 @@ $('removeSlot').onclick = ()=>{
 $('cancelRemove').onclick = ()=>$('archiveDialog').close();
 $('confirmRemove').onclick = ()=>run(async()=>{
     $('archiveDialog').close();
-    const row=rows.get(selected);
-    const result = await request(rules.permanentDelete?'deleteCharacter':'archive',{slot:selected,citizen:row.citizen_id,revision:row.revision,confirm:true});
+    const row=removal;
+    removal=null;
+    if(!row||rows.get(row.slot)!==row)throw new Error('Character changed. Reload the slots.');
+    const result = await request(rules.permanentDelete?'deleteCharacter':'archive',{slot:row.slot,archived:!!row.archived,citizen:row.citizen_id,revision:row.revision,confirm:true});
     if (!result.ok) throw new Error(result.error || 'Could not remove that character.');
     if(rules.permanentDelete){
-        try{localStorage.removeItem(['bm03',options.serverName,rules.draftScope,selected,row.citizen_id].join('.'))}catch{}
+        try{localStorage.removeItem(['bm03',options.serverName,rules.draftScope,row.slot,row.citizen_id].join('.'))}catch{}
     }
     await loadSlots();
 });
 $('enterCity').addEventListener('click', () => run(enterSelected));
-async function enterSelected(){
+async function enterSelected(){return window.bmTravel ? window.bmTravel(enterConfirmed) : enterConfirmed()}
+async function enterConfirmed(){
     if (!readyEntry) {
         status('Loading your spawn…');
         const prepared = await request('prepare', {slot: selected, destination});

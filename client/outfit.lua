@@ -500,15 +500,29 @@ function F.begin(ped,preset,data,o)
     end
     state={ped=ped,model=preset.model,base=base,reset=o,desired=o,wear=data.wear or {}}
     local map=parts(o)
+    state.components=bodyComponents(map,false)
     return F.hair(map),F.styles(map)
 end
 function F.forSave(ped,model,data)
+    if not model or not F.enabled() or not GetPlayerOutfitNow then return end
     local s=state
-    if s and s.ped==ped and s.model==model and current(ped,model) and s.confirmed
-        and GetGameTimer()-s.at<1000 and F.validate(s.confirmed,model,data.wear,data.styles) then
-        return s.confirmed
+    if s and (s.ped~=ped or s.model~=model) then return end
+    local expected=s and parts(s.desired)
+    local previous
+    -- A queued edit may still evict a default garment after its first confirmation.
+    -- Require two complete live reads even when the last preview was recent.
+    for i=1,9 do
+        if state~=s or not current(ped,model) then return end
+        local o,map=read(ped,model)
+        if o and F.validate(o,model,data.wear,data.styles)
+            and (not expected or (loaded(expected,map,data.wear) and intact(expected,map,s.components))) then
+            if previous and F.reader.equal(previous,map) then return o end
+            previous=map
+        else
+            previous=nil
+        end
+        if i<9 then Wait(150) end
     end
-    return F.capture(ped,model)
 end
 -- Only dislodge an unchanged old garment that the plan is replacing.
 -- A delayed write, a new model or a different live item must never be stripped.
@@ -566,7 +580,6 @@ function F.edit(ped,preset,data)
     local o,err,resolved
     local components=bodyComponents(parts(s.desired),true)
     s.probed=false
-    s.confirmed=nil
     if data.reset and F.validate(s.reset,preset.model,data.wear,data.styles) then o=s.reset else o,err,resolved=resolve(ped,preset,data,s) end
     if not o then
         if s.probed and current(ped,s.model,valid) then
@@ -647,7 +660,6 @@ function F.edit(ped,preset,data)
             if ok then
                 confirm()
                 if live and F.validate(live,s.model,data.wear) and loaded(after,parts(live),data.wear) then
-                    s.confirmed,s.at=live,GetGameTimer()
                     o,after=live,parts(live)
                 end
                 s.desired=o

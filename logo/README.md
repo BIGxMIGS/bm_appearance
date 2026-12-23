@@ -1,0 +1,1 @@
+Place a square PNG, JPG, JPEG or WebP here with a lowercase extension. Use letters, numbers, underscores or hyphens in the name. Set serverLogo = 'city.png' in config.lua to match your filename and reload bm_appearance. Set it to false for text only. Images here are distributed to clients.

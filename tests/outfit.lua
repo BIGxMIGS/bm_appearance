@@ -250,7 +250,7 @@ if testWardrobe then
         GetPlayerOutfitNow=now
         local before=clock
         local result=assert(F.forSave(42,preset.model,data),item.id)
-        assert(clock==before and #result.items==5 and result.items[1].h==item.id,item.id)
+        assert(clock-before==150 and #result.items==5 and result.items[1].h==item.id,item.id)
         F.store(data,result,preset)
         assert(F.load(data,preset,data),item.id)
         -- On an ignored snapshot the direct fallback must prove the same ID.

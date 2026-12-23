@@ -1,6 +1,7 @@
 -- BM Appearance | restart the resource after editing.
 BMConfig = {
     fastLoad = true, -- 'capture' to collect only, false to disable
+    serverLogo = false, -- e.g. 'city.png' inside bm_appearance/logo (png, jpg, jpeg or webp). Restart this resource after changes.
     serverName = 'BM Appearance',
     accent = '#FF955F', -- use a six-digit hex colour
     background = '#101115', -- editor and shop panels, use a dark six-digit hex colour
@@ -31,6 +32,9 @@ BMConfig = {
     -- Reserve 1800000 and above for private character sessions.
     bucketBase = 1800000,
     -- Manual HOME capture. Keep the original ped height and native heading.
+    -- Wall preview only. Native heading in radians. The room below remains the editor.
+    selector = {label="Mural", fixed=true, exact=true, x=-635.0, y=329.5, z=3.1,
+        heading=4.712592654, spacing=1.15, panMs=520, scenario=0x095F69FC}, -- Lean Wall Back Drink Gang Vibe
     room = {label="BM studio", interior=true, fixed=true, x=1.373, y=3514.733, z=3.717, heading=2.69},
     studio = {x = -2283.9, y = -5936.5, z = 2.9, heading = 1.571},
     -- Heading in radians. Map pins follow x and y. Set exact=true to use z directly.
@@ -7497,4 +7501,15 @@ BMConfig.retail = {
         {label='Police patrol',sex=1,ace='bm.uniform.police',parts={'FD84964D','831304AC','4EFA7DCE'}},
         {label='Police patrol',sex=2,ace='bm.uniform.police',parts={'EBF7A50C','D38E676B','E5783F10'}}
     }
+}
+
+-- Cinematic arrival after character selection
+BMConfig.arrival = {
+    enabled = true,
+    liftMs = 1550, travelMs = 2100,
+    duration = 4300, -- ms, includes both aerial views
+    altitude = 350, -- metres above the actual spawn position
+    blend = 450,
+    skipInteriors = true,
+    debug = false
 }

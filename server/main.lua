@@ -499,7 +499,9 @@ local function handle(p,d)
         return fail('Editing saved characters is disabled.')
     end
     if liveEdit and (not row or row.citizen_id~=p.active.citizen_id) then return fail('Character changed.') end
-    if row and row.archived then return fail('This character is archived.') end
+    if row and row.archived and not (not adapter and action=='deleteCharacter' and d.archived==true) then
+        return fail('This character is archived.')
+    end
     if outfitEdit then
         -- Body and wardrobe share a revision and Cancel snapshot. Neither
         -- request commits the other draft, identity, description or model.
@@ -544,6 +546,9 @@ local function handle(p,d)
                 profile.wear=wear
                 profile.hair=hairOf(d.hair) or profile.hair
                 profile.styles=stylesOf(d.styles) or profile.styles
+                if BMConfig.fastLoad==true and BMOutfit.enabled() and not BMOutfit.validate(d.outfit,available(row.preset).model,wear) then
+                    return fail('Incomplete outfit. Reload your preview before saving.')
+                end
                 if not BMOutfit.store(profile,d.outfit,available(row.preset),json.decode(raw.appearance)) then
                     return fail('The outfit did not preserve your saved body. Reload the model before saving.')
                 end
@@ -652,6 +657,9 @@ local function handle(p,d)
             end
         end
         local prior=row and row.preset==model.id and json.decode(rawProfiles[slot]) or nil
+        if BMConfig.fastLoad==true and BMOutfit.enabled() and not BMOutfit.validate(d.outfit,model.model,wear) then
+            return fail('Incomplete outfit. Reload your preview before saving.')
+        end
         if not BMOutfit.store(profile,d.outfit,model,prior) then
             return fail('Your saved body changed during fitting. Reload the model before saving.')
         end
@@ -698,7 +706,7 @@ local function handle(p,d)
     end
     -- A stale archive request must never become permission to permanently delete.
     if not adapter and action=='deleteCharacter' then
-        if d.confirm~=true or d.citizen~=row.citizen_id or d.revision~=row.revision or row.archived then
+        if d.confirm~=true or d.citizen~=row.citizen_id or d.revision~=row.revision or (d.archived==true)~=row.archived then
             return fail('Character changed. Reload the slots before deleting.')
         end
         for _,session in pairs(sessions) do
@@ -708,8 +716,8 @@ local function handle(p,d)
         end
         local id=row.citizen_id-99
         local deleted=VimpDbTransaction({
-            {[[DELETE FROM creator_characters WHERE id=? AND account=? AND slot=? AND revision=? AND archived=0
-                AND account=(SELECT id FROM creator_accounts WHERE owner=?)]],{id,row.account_id,slot,row.revision,owner}},
+            {[[DELETE FROM creator_characters WHERE id=? AND account=? AND slot=? AND revision=? AND archived=?
+                AND account=(SELECT id FROM creator_accounts WHERE owner=?)]],{id,row.account_id,slot,row.revision,row.archived and 1 or 0,owner}},
             {[[UPDATE creator_accounts SET last_slot=NULL WHERE changes()=1 AND id=? AND owner=? AND last_slot=?]],
                 {row.account_id,owner,slot}}
         })
