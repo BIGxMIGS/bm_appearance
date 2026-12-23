@@ -1390,7 +1390,9 @@ window.addEventListener('pointermove',e=>{
 function studioLayout(){
     if(!$('picker').hidden){
         const r=$('rosterScene').getBoundingClientRect();
-        if(r.width&&r.height)return {x:(r.left+r.right)/(2*innerWidth),y:(r.top+r.bottom)/(2*innerHeight),
+        const tile=$('slotGrid').querySelector('[aria-pressed=true]')?.getBoundingClientRect();
+        const aim=tile?.width ? (tile.left+tile.right)/2 : (r.left+r.right)/2;
+        if(r.width&&r.height)return {x:Math.max(r.left,Math.min(r.right,aim))/innerWidth,y:(r.top+r.bottom)/(2*innerHeight),
             w:r.width/innerWidth,h:r.height/innerHeight,aspect:innerWidth/innerHeight};
     }
     if($('editor').hidden)return {x:.5,y:.5,w:1,h:1,aspect:innerWidth/innerHeight};
@@ -1412,6 +1414,7 @@ function refreshLayout(){
     });
 }
 const layoutObserver=new ResizeObserver(refreshLayout);
+$('slotGrid').addEventListener('scroll',refreshLayout,{passive:true});
 layoutObserver.observe(area);
 layoutObserver.observe($('rosterScene'));
 layoutObserver.observe($('wearing'));

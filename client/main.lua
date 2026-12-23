@@ -24,7 +24,7 @@ local frames = {
 local function setLayout(layout)
     if type(layout)~='table' then return end
     local function clamp(v,lo,hi,default) return math.min(hi,math.max(lo,tonumber(v) or default)) end
-    centreX=clamp(layout.x,0.15,0.88,0.5)
+    centreX=clamp(layout.x,0.15,0.97,0.5)
     centreY=clamp(layout.y,0.15,0.85,0.5)
     aspect=clamp(layout.aspect,0.6,5,16/9)
     freeHeight=clamp(layout.h,0.28,1,1)
@@ -2074,11 +2074,10 @@ framePreview=function(refresh,room)
     -- The roster's shorter viewport used to push the lens through the studio wall.
     -- Keep the projected height by changing FOV instead of backing out of the room.
     local group=site and site.wall and warm.orbit==0 and warm.middle
-    local follow=.24
     if group then
         -- Use the clear width beside the drawer, allowing for shoulders and the end-slot pan.
         local width=math.min(freeWidth,.68)
-        distance=math.max(distance,2*(group.radius*(1+follow)+.38)/(width*aspect*span))
+        distance=math.max(distance,2*(group.radius*1.24+.38)/(width*aspect*span))
     elseif previewSite and previewSite.fixed and not pedMenu and distance>2.55 then
         local height=distance*span
         distance=2.55
@@ -2092,9 +2091,7 @@ framePreview=function(refresh,room)
     if not samePed then horizontalScale=nil end
     shift=shift*(horizontalScale or 1)
     local tx,ty=at.x+y*shift,at.y-x*shift
-    if group then
-        tx,ty=group.x+(at.x-group.x)*follow+y*shift,group.y+(at.y-group.y)*follow-x*shift
-    end
+    -- The UI supplies the selected tile centre. Keep the full wall-slot offset.
     local tz=at.z+frame.height+(centreY-0.5)*span*distance
     calibration={fov=fov,x=x,y=y,span=span,distance=distance,tx=tx,ty=ty,tz=tz,wait=3,tries=15,report=changedView}
     if measure then
