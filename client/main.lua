@@ -3228,9 +3228,6 @@ end
 RegisterCommand('switchcharacter',function()
     if activeTicket and not inEntry then TriggerServerEvent('bm_appearance:requestLogout') end
 end,false)
-if BMConfig.switchKey and type(RegisterKeyMapping)=='function' then
-    RegisterKeyMapping('switchcharacter','Return to character selection','keyboard',BMConfig.switchKey)
-end
 RegisterNetEvent('bm_appearance:characterResponse', function(request, response)
     if request==-1 and type(response)=='table' then return warm.receive(response) end
     if not pending or pending.id ~= request or type(response) ~= 'table' then return end

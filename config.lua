@@ -28,7 +28,6 @@ BMConfig = {
     refreshInventoryOnBucket = false,
     -- Optional older single-slot method. It can rebuild the outfit and lose body parts.
     allowLegacyReplacement = true,
-    switchKey = "F7",
     -- Reserve 1800000 and above for private character sessions.
     bucketBase = 1800000,
     -- Manual HOME capture. Keep the original ped height and native heading.
