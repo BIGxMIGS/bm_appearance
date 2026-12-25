@@ -8,7 +8,7 @@ BMConfig = {
     debug = false, -- IDs, Clothing Lab, capability report, room and shop survey tools
     pedMenuRequireAce = true, -- false opens self-service only. Targeting another player always requires command.pedmenu.
     maxCharacters = 5, -- 1 to 32. See README before expanding an older database.
-    allowReEdit = false, -- true lets players edit existing characters in the selector
+    allowReEdit = true, -- true lets players edit existing characters in the selector
     showDescription = false,
     categories = {Appearance=true, Body=true, ['Hair & style']=true, Details=true, Clothing=true, Accessories=true},
     spawnSelector = true, -- false hides the map and uses spawnMode

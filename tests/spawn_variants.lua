@@ -1,6 +1,6 @@
 -- Real shared validation and client reconciliation, simulated VI:MP natives.
 dofile('config.lua')
-assert(BMConfig.allowReEdit==false)
+assert(BMConfig.allowReEdit==true)
 dofile('shared/wear_slots.lua')
 dofile('shared/outfit.lua')
 function RegisterCommand() end

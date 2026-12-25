@@ -111,7 +111,7 @@ The main switches come first in `config.lua`. Scroll down for spawn coordinates,
 | `retail.desks`, `retail.rooms` | Set precise counter or fitting room coordinates by branch ID |
 | `retail.blips`, `retail.nearbyBlipLimit` | Toggle map markers and limit nearby stores |
 | `maxCharacters` | 1–32 slots, default 5. Extra slots scroll. Archived characters keep their slots. |
-| `allowReEdit` | Defaults to false. Set true to edit existing characters from selection. The separate ped menu follows its own permission setting. |
+| `allowReEdit` | Defaults to true. Set false to prevent editing existing characters from selection. The separate ped menu follows its own permission setting. |
 | `showDescription` | Off by default. New profiles store `Enable showDescription in config file` in the SQLite appearance JSON. Existing descriptions are preserved while hidden. |
 | `categories` | Show or hide editor tabs. With Appearance hidden, new characters use the first eligible model. |
 | `room`, `studio` | Preview room and outdoor fallback. Use radians for heading. |
