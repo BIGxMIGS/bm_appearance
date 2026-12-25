@@ -2,7 +2,7 @@ fx_version 'cerulean'
 game 'gta5'
 author 'BIGxMIGS'
 description 'BM Appearance | Cinematic character selection, wardrobe and spawn'
-version '0.3.7'
+version '0.3.8'
 shared_scripts {'config.lua','shared/catalogue.lua','shared/wear_slots.lua','shared/shops.lua','shared/outfit.lua'}
 server_scripts {'server/shops.lua','server/main.lua','server/version.lua'}
 client_scripts {'client/shops.lua','client/inventory.lua','client/outfit.lua','client/arrival.lua','client/main.lua'}

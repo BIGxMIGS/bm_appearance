@@ -4,11 +4,11 @@ Character creation, wardrobes and spawn selection for VI:MP.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-[Download 0.3.7](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.7/bm_appearance-v0.3.7.zip) · [VI:MP resource file](vimp-resource.json) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+[Download 0.3.8](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.8/bm_appearance-v0.3.8.zip) · [VI:MP resource file](vimp-resource.json) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build includes local wardrobe thumbnails and a north-up map of Leonida. Standalone servers use VI:MP’s built-in SQLite database.
 
-## Character selection in 0.3.7
+## Character selection in 0.3.8
 
 The combined selector puts character details, the map and spawn locations together on the left. Choose an initial tile to move the camera along the wall. Other characters can use default clothing while the selected player loads their saved outfit. Only one creation tile appears while slots remain.
 
@@ -19,7 +19,7 @@ The combined selector puts character details, the map and spawn locations togeth
 
 ## Saved appearance checks
 
-With fastLoad enabled and clothingAfterEntry set to creator, saving requires two matching outfit reads including the head, eyes, upper and lower body and skin tone. The server validates the snapshot against the selected model and saved identity. If a model never reports a skin tone, choose another model. Existing configurations must set allowReEdit to false to disable selector edits.
+All ped models use the same checks, including models without catalogue variation data. With fastLoad enabled and clothingAfterEntry set to creator, saving requires two matching outfit reads including the head, eyes, upper and lower body and skin tone. The server validates the snapshot against the selected model and saved identity. If a model never reports a skin tone, choose another model. Existing configurations must set allowReEdit to false to disable selector edits.
 
 After arrival or respawn, a background check compares the current outfit against the saved items and variants. Matching outfits need no writes. A small change to removable clothing can be repaired individually. Identity changes need a full outfit replay. On supported clients, a previously visible body component that disappears can trigger RebuildPlayerOutfit. This check never writes to the database.
 
@@ -36,7 +36,7 @@ At startup and every 24 hours, the server checks the latest published release on
 | 🟢 **AHEAD OF RELEASE** | Your local version is newer than the published release. |
 | 🟡 **CHECK UNAVAILABLE** | Check the releases page manually. The resource continues to run. |
 
-Colours require an ANSI-compatible console. The server requests public release metadata only. It sends no player data and never installs updates. When publishing a release, use a tag such as `v0.3.7` and match the version in both manifests.
+Colours require an ANSI-compatible console. The server requests public release metadata only. It sends no player data and never installs updates. When publishing a release, use a tag such as `v0.3.8` and match the version in both manifests.
 
 ## Editor thumbnails
 
@@ -82,7 +82,7 @@ Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** o
 
 Keep both manifests together in the resource root. The minimum VI:MP version listed in vimp-resource.json is 0.3.5-beta.6.
 
-> **Upgrading to 0.3.7?** Back up your resource and SQLite database. Replace the complete resource and merge your settings into the new config.lua. Keep the new selector and arrival sections to enable the wall lineup and aerial arrival. No database migration is needed from 0.3.5 or 0.3.6.
+> **Upgrading to 0.3.8?** Back up your resource and SQLite database. Replace the complete resource and merge your settings into the new config.lua. Keep the new selector and arrival sections to enable the wall lineup and aerial arrival. No database migration is needed from 0.3.5 through 0.3.7.
 
 > **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource.
 
