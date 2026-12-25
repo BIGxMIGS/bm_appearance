@@ -141,6 +141,9 @@ assert(change(legacy.wear))
 assert(F.slots(rows)[slot[10]] and not F.slots(rows)[slot[11]])
 print('Legacy migration, unreported tattoo and shoe/boot swaps passed')
 
+slot[90001]=0x2B7F9BC8
+add(90001,7)
+F.begin(42,preset,legacy,assert(F.capture(42,preset.model)))
 -- Two separate menu entries can resolve to one native slot. Test both
 -- click orders, preserving a third layer through the save/reload boundary.
 slot[13],slot[14],slot[15]=0x917311A8,0x917311A8,0x4E347DC1
@@ -179,6 +182,7 @@ do
     local function reset()
         rows={}
         for i=1,4 do add(i) end
+        add(90001,7)
         add(16)
         add(suit)
         F.begin(42,preset,{wear={Dresses='AD37E894',Shoes='00000010'}},assert(F.capture(42,preset.model)))
@@ -227,6 +231,7 @@ if testWardrobe then
     local native={Hair=0x864B03AE,['Hair colour']=0x83BC550A}
     local bulk,now=SetPlayerOutfit,GetPlayerOutfitNow
     local base={v=2,model=preset.model,items={}}
+    base.items[5]={h='00015F91',c='2B7F9BC8',v='00000007'}
     for i=1,4 do base.items[i]={h=('%08X'):format(i),c=('%08X'):format(slot[i]),v='00000000'} end
     for _,item in ipairs(testWardrobe) do
         local h=tonumber(item.id,16)
@@ -237,10 +242,11 @@ if testWardrobe then
         slot[h]=native[item.slot] or item.nativeSlot and tonumber(item.nativeSlot,16) or 0x60000000+count
         rows={}
         for i=1,4 do add(i) end
+        add(90001,7)
         F.begin(42,preset,{},base)
         local data={wear={[k]=item.id}}
         local assembled=assert(F.assemble(42,preset,data),item.id)
-        assert(#assembled.items==5 and assembled.items[1].h==item.id)
+        assert(#assembled.items==6 and assembled.items[1].h==item.id)
         -- Simulate a cold stream that reports the previous look for 840 ms.
         local old,started={table.unpack(rows)},clock
         GetPlayerOutfitNow=function()return clock-started<=840 and old or rows end
@@ -250,12 +256,13 @@ if testWardrobe then
         GetPlayerOutfitNow=now
         local before=clock
         local result=assert(F.forSave(42,preset.model,data),item.id)
-        assert(clock-before==150 and #result.items==5 and result.items[1].h==item.id,item.id)
+        assert(clock-before==150 and #result.items==6 and result.items[1].h==item.id,item.id)
         F.store(data,result,preset)
         assert(F.load(data,preset,data),item.id)
         -- On an ignored snapshot the direct fallback must prove the same ID.
         rows={}
         for i=1,4 do add(i) end
+        add(90001,7)
         F.begin(42,preset,{},base)
         SetPlayerOutfit=function()return true end
         assert(F.edit(42,preset,data) and F.slots(rows)[slot[h]].hash==h,item.id)

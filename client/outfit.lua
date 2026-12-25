@@ -299,6 +299,57 @@ function F.replay(ped,preset,data,valid)
     trace('[BM3] Snapshot failed twice, using saved clothing path')
 end
 
+-- Compare only components actually exposed by this ped before teleporting.
+-- Some models report an outfit slot without a corresponding mesh.
+function F.stageComponents(o)
+    if not o then return end
+    local want=parts(o)
+    local seen=bodyComponents(want,true)
+    if seen and next(seen) then return seen end
+end
+
+-- Never learn a new appearance from a randomised spawn. Use the saved
+-- snapshot, or reconstruct a legacy one only from recorded styles.
+function F.checkSpawn(ped,preset,look,valid,components)
+    local o=F.validate(look.outfit,preset.model,look.wear,look.styles) or F.fromStyles(preset,look)
+    if not o then return nil,'no saved snapshot' end
+    local want,wear=parts(o),look.wear or {}
+    local function active() return current(ped,preset.model,valid) end
+    local live
+    for i=1,3 do
+        if not active() then return nil,'cancelled' end
+        local _,map=F.reader.live(ped,tonumber(preset.model),true)
+        if map and loaded(want,map,wear) and intact(want,map,components) then return true,'matched' end
+        if live and map and F.reader.equal(live,map) then break end
+        live=map
+        if i==3 then return nil,'unstable outfit' end
+        Wait(150)
+    end
+    if not active() then return nil,'cancelled' end
+    if loaded(want,live,wear) and components and RebuildPlayerOutfit then
+        local ran,started=pcall(RebuildPlayerOutfit)
+        if ran and started and verify(ped,o,nil,valid,wear,components) then return true,'rebuild' end
+        if not active() then return nil,'cancelled' end
+    end
+    local changes=garmentDelta(live,want)
+    if changes then
+        local accepted=true
+        for i,change in ipairs(changes) do
+            if i>1 then Wait(120) end
+            if not requestPiece(ped,preset.model,valid,change.part.hash,change.part.variant,change.remove) then
+                accepted=false
+                break
+            end
+        end
+        if accepted and verify(ped,o,nil,valid,wear,components) then return true,'pieces' end
+    end
+    -- Body slots cannot safely be edited individually. One verified bulk
+    -- replay also covers a failed piece request. Never repeat on a timer.
+    if not active() then return nil,'cancelled' end
+    if write(o) and verify(ped,o,nil,valid,wear,components) then return true,'snapshot' end
+    return false,'could not verify repair'
+end
+
 -- Resolve metadata before planning. plan() itself has no game calls.
 -- Use both the native layer and the catalogue selection key. A single
 -- selection can move between different native categories on different models.
@@ -488,7 +539,7 @@ function F.assemble(ped,preset,data,valid)
     if planned and F.reader.equal(parts(base),parts(planned)) then return base,base end
     return planned,base
 end
-function F.clear() state=nil F.staged=nil end
+function F.clear() state=nil F.staged=nil F.entryComponents=nil end
 function F.begin(ped,preset,data,o)
     state=nil
     if not o then return end
@@ -514,7 +565,7 @@ function F.forSave(ped,model,data)
     for i=1,9 do
         if state~=s or not current(ped,model) then return end
         local o,map=read(ped,model)
-        if o and F.validate(o,model,data.wear,data.styles)
+        if o and (BMConfig.fastLoad~=true or F.hasSkin(o)) and F.validate(o,model,data.wear,data.styles)
             and (not expected or (loaded(expected,map,data.wear) and intact(expected,map,s.components))) then
             if previous and F.reader.equal(previous,map) then return o end
             previous=map

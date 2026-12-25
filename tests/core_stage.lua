@@ -47,7 +47,14 @@ local file=assert(io.open('client/main.lua','r'))
 local source=file:read('a')
 file:close()
 -- The selector is already open when the browser asks to stage.
-assert(load((source:gsub('local opened = false','local opened = true',1)),'@client/main.lua'))()
+local harness=[[
+return function(look,ticket)
+    pending=nil
+    inEntry,opened,currentLook,activeTicket=false,false,look,ticket
+    if ticket then reader.checkSpawn() end
+end
+]]
+local enter=assert(load((source:gsub('local opened = false','local opened = true',1))..'\n'..harness,'@client/main.lua'))()
 local scene=assert(callbacks.characterScene)
 function CreateThread(fn)fn()end
 local function stage()
@@ -113,6 +120,43 @@ assert(rebuilds==7 and not marker.bm3_skip_105)
 local sent
 function TriggerServerEvent(name,id,data)sent=data end
 function SetTimeout()end
+rows[#rows+1]={hash=90001,variant=7,category=0x2B7F9BC8}
 callbacks.characterRequest({action='saveOutfit',preset=preset.id,wear={},slot=1},function()error('unexpected refusal')end)
-assert(sent and sent.outfit and #sent.outfit.items==4)
+assert(sent and sent.outfit and #sent.outfit.items==5)
 print('Readback mismatch, persistent skip, corrupt snapshot and autosave passed')
+
+-- The asynchronous check must wait for arrival, fade and collision, and
+-- abandon delayed work when a different session takes over.
+local worker,checks,flying,fade,collision=nil,0,true,false,false
+function CreateThread(fn) worker=coroutine.create(fn) end
+function Wait(ms)assert(ms==250)coroutine.yield()end
+function BMConfig.arrivalActive()return flying end
+function GetIsLoadingScreenActive()return false end
+function IsScreenFadedIn()return fade end
+function HasCollisionLoadedAroundEntity()return collision end
+function BMOutfit.checkSpawn(p,m,l,valid)
+    assert(valid() and p==42 and m==preset and l.bm_ped==preset.id)
+    checks=checks+1
+    return true,'matched'
+end
+local function ticks(n)
+    for _=1,n do local ok,err=coroutine.resume(worker) assert(ok,err) end
+end
+enter({bm_ped=preset.id},'one')
+assert(worker and checks==0)
+ticks(4)
+flying=false
+ticks(4)
+fade=true
+ticks(4)
+collision=true
+ticks(2)
+assert(checks==0)
+ticks(1)
+assert(checks==1 and coroutine.status(worker)=='dead')
+enter({bm_ped=preset.id},'two')
+ticks(1)
+enter(nil,nil)
+ticks(1)
+assert(checks==1 and coroutine.status(worker)=='dead')
+print('Asynchronous arrival, fade, collision and logout cancellation passed')

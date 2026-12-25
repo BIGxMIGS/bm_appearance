@@ -17,6 +17,14 @@ The combined selector puts character details, the map and spawn locations togeth
 - Standalone players can permanently delete an archived character using its red bin and the confirmation prompt. Back up your database first.
 - Fast loading checks the outfit twice before saving. If a preview is incomplete, reload it before trying again.
 
+## Saved appearance checks
+
+With fastLoad enabled and clothingAfterEntry set to creator, saving requires two matching outfit reads including the head, eyes, upper and lower body and skin tone. The server validates the snapshot against the selected model and saved identity. If a model never reports a skin tone, choose another model. Existing configurations must set allowReEdit to false to disable selector edits.
+
+After arrival or respawn, a background check compares the current outfit against the saved items and variants. Matching outfits need no writes. A small change to removable clothing can be repaired individually. Identity changes need a full outfit replay. On supported clients, a previously visible body component that disappears can trigger RebuildPlayerOutfit. This check never writes to the database.
+
+Older characters can use saved outfits or recorded styles. An old character can still enter without a complete snapshot. An original variation that was never recorded cannot be reconstructed. This applies to the player ped. Background wall previews still use the model's default clothing.
+
 ## Server update alerts
 
 At startup and every 24 hours, the server checks the latest published release on [GitHub Releases](https://github.com/BIGxMIGS/bm_appearance/releases). Each message includes the release link.
@@ -103,7 +111,7 @@ The main switches come first in `config.lua`. Scroll down for spawn coordinates,
 | `retail.desks`, `retail.rooms` | Set precise counter or fitting room coordinates by branch ID |
 | `retail.blips`, `retail.nearbyBlipLimit` | Toggle map markers and limit nearby stores |
 | `maxCharacters` | 1–32 slots, default 5. Extra slots scroll. Archived characters keep their slots. |
-| `allowReEdit` | Edit existing characters from selection. The separate ped menu follows its own permission setting. |
+| `allowReEdit` | Defaults to false. Set true to edit existing characters from selection. The separate ped menu follows its own permission setting. |
 | `showDescription` | Off by default. New profiles store `Enable showDescription in config file` in the SQLite appearance JSON. Existing descriptions are preserved while hidden. |
 | `categories` | Show or hide editor tabs. With Appearance hidden, new characters use the first eligible model. |
 | `room`, `studio` | Preview room and outdoor fallback. Use radians for heading. |

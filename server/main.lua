@@ -549,7 +549,7 @@ local function handle(p,d)
                 if BMConfig.fastLoad==true and BMOutfit.enabled() and not BMOutfit.validate(d.outfit,available(row.preset).model,wear) then
                     return fail('Incomplete outfit. Reload your preview before saving.')
                 end
-                if not BMOutfit.store(profile,d.outfit,available(row.preset),json.decode(raw.appearance)) then
+                if not BMOutfit.save(profile,d.outfit,available(row.preset),json.decode(raw.appearance)) then
                     return fail('The outfit did not preserve your saved body. Reload the model before saving.')
                 end
             end
@@ -660,7 +660,7 @@ local function handle(p,d)
         if BMConfig.fastLoad==true and BMOutfit.enabled() and not BMOutfit.validate(d.outfit,model.model,wear) then
             return fail('Incomplete outfit. Reload your preview before saving.')
         end
-        if not BMOutfit.store(profile,d.outfit,model,prior) then
+        if not BMOutfit.save(profile,d.outfit,model,prior) then
             return fail('Your saved body changed during fitting. Reload the model before saving.')
         end
         styles=profile.styles
@@ -759,7 +759,7 @@ local function handle(p,d)
         if not row.outfit and d.outfit and BMOutfit.enabled() then
             local ok,err=pcall(function()
                 local profile=json.decode(rawProfiles[slot])
-                if not BMOutfit.store(profile,d.outfit,available(row.preset),profile) or not profile.outfit then return end
+                if not BMOutfit.save(profile,d.outfit,available(row.preset),profile) or not profile.outfit then return end
                 local encoded=json.encode(profile)
                 local saved
                 if adapter then saved=commit('update',owner,slot,row,encoded)

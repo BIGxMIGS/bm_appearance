@@ -145,6 +145,36 @@ function F.identityStyles(styles,id)
     for c,value in pairs(id.parts) do out['s'..c..value:sub(1,8)]=value:sub(9) end
     return out
 end
+-- Old saves can still be read without skin. New snapshots must include it.
+function F.hasSkin(o)
+    for _,p in ipairs(o and o.items or {}) do
+        if p.c=='2B7F9BC8' then return true end
+    end
+    return false
+end
+-- A legacy snapshot can predate the skin slot. Only import a single
+-- unambiguous value from this character's persisted styles.
+local function savedSkin(profile,preset)
+    if not profile or (profile.bm_ped or profile.jdm_ped)~=preset.id then return end
+    local found
+    for key,v in pairs(profile.styles or {}) do
+        if type(key)=='string' and #key==17 and key:sub(1,9)=='s2B7F9BC8' then
+            if found or not hex(key:sub(10)) or not hex(v) then return end
+            found={c='2B7F9BC8',h=key:sub(10),v=v}
+        end
+    end
+    return found
+end
+function F.save(profile,o,preset,previous)
+    if F.enabled() and BMConfig.fastLoad==true then
+        local candidate=checked(o,preset,profile)
+        if not F.hasSkin(candidate) then return false end
+        local old=F.identity(previous or {},preset,true)
+        local skin=not (old and old.parts['2B7F9BC8']) and savedSkin(previous,preset)
+        if skin and not matchesIdentity({parts={[skin.c]=skin.h..skin.v}},candidate) then return false end
+    end
+    return F.store(profile,o,preset,previous)
+end
 function F.store(profile,o,preset,previous)
     local id=F.identity(previous or profile,preset,previous~=nil)
     local candidate=F.enabled() and preset and checked(o,preset,profile) or nil
@@ -168,5 +198,13 @@ function F.load(profile,preset,row)
     row.styles=F.identityStyles(row.styles,id)
     if not profile.outfit or profile.outfitIntent~=F.intent(row) then return end
     local o=checked(profile.outfit,preset,row)
+    if o and not F.hasSkin(o) then
+        local skin=savedSkin(profile,preset)
+        if skin then
+            local items={table.unpack(o.items)}
+            items[#items+1]=skin
+            o=checked({v=2,model=o.model,items=items},preset,row)
+        end
+    end
     if o and (not id or matchesIdentity(id,o)) then return o end
 end
