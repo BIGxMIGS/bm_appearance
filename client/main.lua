@@ -595,7 +595,7 @@ local function matches(a,b)
 end
 
 -- GetPlayerOutfitNow reads the current ped. GetPlayerOutfit can still be the last model's snapshot.
-function reader.live(ped,model)
+function reader.live(ped,model,allowMissingBody)
     if PlayerPedId()~=ped or GetEntityModel(ped)~=model then return end
     local ok,rows
     if type(GetPlayerOutfitNow)=='function' then ok,rows=pcall(GetPlayerOutfitNow)
@@ -605,7 +605,9 @@ function reader.live(ped,model)
         if type(part)~='table' or type(part.hash)~='number' or part.hash==0 then return end
     end
     local parts=captureSlots(rows)
-    for slot in pairs(anatomy) do if not parts[slot] then return end end
+    if not allowMissingBody then
+        for slot in pairs(anatomy) do if not parts[slot] then return end end
+    end
     return rows,parts
 end
 function reader.equal(a,b)
@@ -2596,6 +2598,10 @@ function reader.sceneLook(ped,preset,data,loading,sameModel)
             hair,styles=capturedHair or hair,capturedStyles or styles
         end
     end
+    if fast and data.action=='stage' then
+        local target=BMOutfit.validate(data.outfit,preset.model,data.wear,data.styles) or snapshot
+        BMOutfit.entryComponents={ticket=data.ticket,seen=BMOutfit.stageComponents(target)}
+    end
     return ok,msg,unchanged,layers,hair,styles
 end
 local function restoreAppearance(ped,preset)
@@ -3181,7 +3187,7 @@ RegisterNUICallback('characterRequest', function(data, reply)
             if not pending or pending.id~=request then return end
             if (not ok or not o) and BMConfig.fastLoad==true then
                 pending=nil
-                return reply({ok=false,error='Outfit or body incomplete. Wait for the model to load or reset the preview, then save again.'})
+                return reply({ok=false,error='Outfit, body or skin tone incomplete. Wait for the model to load or reset the preview, then save again.'})
             end
             if ok then data.outfit=o end
             send()
@@ -3199,6 +3205,43 @@ RegisterNUICallback('characterRequest', function(data, reply)
         expired.reply({ok = false, retry = true, error = 'The server did not answer. Try again.'})
     end)
 end)
+
+-- Run independently of entry. A ticket, character or wardrobe change
+-- invalidates the check, including while native outfit jobs are pending.
+function reader.checkSpawn()
+    if not reader.useSnapshots() then return end
+    local look,ticket,epoch,ped=currentLook,activeTicket,generation,PlayerPedId()
+    local preset=look and BMConfig.find(BMConfig.presets,look.bm_ped)
+    if not preset or not ticket then return end
+    local baseline=BMOutfit.entryComponents
+    BMOutfit.entryComponents=nil
+    local components=baseline and baseline.ticket==ticket and baseline.seen or nil
+    local function valid()
+        return activeTicket==ticket and currentLook==look and generation==epoch
+            and BMStores.canBrowse() and not pending and PlayerPedId()==ped
+            and DoesEntityExist(ped) and not (IsEntityDead and IsEntityDead(ped))
+    end
+    CreateThread(function()
+        local ready=0
+        for i=1,60 do
+            Wait(250)
+            if not valid() then return end
+            if (not BMConfig.arrivalActive or not BMConfig.arrivalActive())
+                and not GetIsLoadingScreenActive() and IsScreenFadedIn()
+                and HasCollisionLoadedAroundEntity(ped) then
+                ready=ready+1
+                if ready>=3 then
+                    local ran,ok,result=pcall(BMOutfit.checkSpawn,ped,preset,look,valid,components)
+                    if not valid() then return end
+                    if ran and ok and (result=='snapshot' or result=='rebuild') and bodyReady and look.body then shape(ped,look.body) end
+                    if not ran or ok==false then print('[BM3] Post-spawn outfit verification failed')
+                    else BMStores.trace('[BM3] Post-spawn outfit: '..tostring(result)) end
+                    return
+                end
+            else ready=0 end
+        end
+    end)
+end
 
 -- VI:MP 0.3.1 keeps its join overlay at 88% until the game has faded in.
 -- Only intervene after a committed character selection and streamed collision.
@@ -3254,6 +3297,7 @@ RegisterNetEvent('bm_appearance:characterResponse', function(request, response)
         brawl.refresh()
         appearanceApplied('entry')
         if destination and BMConfig.beginArrival then BMConfig.beginArrival() end
+        reader.checkSpawn()
         if travelWarning then SendNUIMessage({type='creatorHint',message=travelWarning..' Use /bmrefit to retry.'}) end
     end
     reply(response)
@@ -3322,6 +3366,7 @@ local function restore()
             end)
             if ok and result and generation==started then
                 appearanceApplied('restore')
+                reader.checkSpawn()
             elseif generation==started then
                 print('[bm_appearance] Appearance reload failed: '..tostring(reason or result))
             end

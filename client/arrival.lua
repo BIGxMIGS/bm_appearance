@@ -99,6 +99,7 @@ local function fly(f)
     end
 end
 
+function BMConfig.arrivalActive() return active~=nil end
 function BMConfig.beginArrival()
     if played or not Arrival.enabled then return end
     played=true
