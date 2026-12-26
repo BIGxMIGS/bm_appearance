@@ -90,7 +90,7 @@ Every CreatorSave change includes operation, owner and slot. For existing rows i
 | operation | Required action | Reply |
 | --- | --- | --- |
 | create | Insert first_name, last_name and appearance into a free slot. Create the owner's account in the same transaction if needed. Allocate a permanent, globally increasing Citizen ID starting at 100. Start revision at 1. | `{ok=true}` |
-| update | Replace appearance using a revision check. Increment revision once for Finish, autosave, body save or Cancel. | `{ok=true,revision=change.revision+1}` |
+| update | Replace appearance using a revision check. Increment the revision once on Finish. Preview and Cancel stay local. | `{ok=true,revision=change.revision+1}` |
 | archive | Reserve the slot permanently and preserve its identity, data and ownership history. | `{ok=true}` |
 | select | Record last_slot for the owner and selected character. Keep the character revision unchanged. | `{ok=true}` |
 

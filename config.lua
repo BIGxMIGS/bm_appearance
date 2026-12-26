@@ -1,11 +1,11 @@
 -- BM Appearance | restart the resource after editing.
 BMConfig = {
-    fastLoad = true, -- 'capture' to collect only, false to disable
+    fastLoad = true, -- enable saved appearance snapshots in creator mode
     serverLogo = false, -- e.g. 'city.png' inside bm_appearance/logo (png, jpg, jpeg or webp). Restart this resource after changes.
     serverName = 'BM Appearance',
     accent = '#FF955F', -- use a six-digit hex colour
     background = '#101115', -- editor and shop panels, use a dark six-digit hex colour
-    debug = false, -- IDs, Clothing Lab, capability report, room and shop survey tools
+
     pedMenuRequireAce = true, -- false opens self-service only. Targeting another player always requires command.pedmenu.
     maxCharacters = 5, -- 1 to 32. See README before expanding an older database.
     allowReEdit = true, -- true lets players edit existing characters in the selector
@@ -26,8 +26,6 @@ BMConfig = {
     characterAdapter = false,
     -- Emit the inventory refresh signal automatically on routing-bucket changes.
     refreshInventoryOnBucket = false,
-    -- Optional older single-slot method. It can rebuild the outfit and lose body parts.
-    allowLegacyReplacement = true,
     -- Reserve 1800000 and above for private character sessions.
     bucketBase = 1800000,
     -- Manual HOME capture. Keep the original ped height and native heading.
@@ -7510,5 +7508,5 @@ BMConfig.arrival = {
     altitude = 350, -- metres above the actual spawn position
     blend = 450,
     skipInteriors = true,
-    debug = false
+
 }

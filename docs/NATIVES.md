@@ -15,8 +15,8 @@ See [INTEGRATION.md](INTEGRATION.md) for parameter formats, ownership rules, ret
 | Server exports | GetSelectedCharacter(source), RefreshInventory(source, citizenId) | Selected session only. Refresh dispatches bm_appearance:inventoryRefresh with the current ticket. Optional routing refresh uses GetPlayerRoutingBucket. |
 | Server adapter | CreatorList(owner), CreatorSave(change) | Optional trusted server exports replace the character queries and writes. They leave Creator's separate KVP resource settings intact. |
 | Language | GetPlayerLanguage(), GetResourceKvpString, SetResourceKvp | Optional VI:MP [launcher API proposal](https://github.com/VI-MP/VI-MP/pull/341) and device-local override via the creatorLanguage NUI callback. Missing language support falls back to English. |
-| Optional outfit reads | GetPlayerOutfitNow, GetPlayerOutfitComponents | [VI:MP #338](https://github.com/VI-MP/VI-MP/pull/338). Fresh batch verification and component inspection. Only outfit rows confirm variants. Snapshot edits verify changed slots and protected parts against live reads. Older clients can use JdmActiveRead or the standard GetPlayerOutfit path. |
-| Optional diagnostics | GetPlayerOutfitRefs, JdmLookReport | [VI:MP #394](https://github.com/VI-MP/VI-MP/pull/394). Debug Part IDs reports whether a local base asset snapshot was captured. Tokens stay local and are discarded. Variation scans still require JdmLookReport. |
+| Optional outfit reads | GetPlayerOutfitNow, GetPlayerOutfitComponents | [VI:MP #338](https://github.com/VI-MP/VI-MP/pull/338). Fresh batch verification and component inspection. Only outfit rows confirm variants. Snapshot edits verify changed slots and protected parts against live reads. The creator requires VI:MP 0.3.9 or newer. |
+| Local base appearance | GetPlayerOutfitRefs, SetPlayerOutfitRefs, GetPlayerOutfitRefsState | [VI:MP #451](https://github.com/VI-MP/VI-MP/pull/451) |
 
 The sections below include historical bindings and links to earlier versions. Refer to [client/main.lua](../client/main.lua), [shared/wear_slots.lua](../shared/wear_slots.lua) and [server/main.lua](../server/main.lua) for the bundled implementation.
 
@@ -46,8 +46,7 @@ The sections below include historical bindings and links to earlier versions. Re
 | `SetPlayerOutfit(hashes,variants)` | VI:MP | Replay variants in item order only on verified complete outfits up to 64 pieces. Reject unsafe slot changes and check readback. | [client/main.lua](../client/main.lua) |
 | `SetGameMouseBlocked` | VI:MP | Capability check only. Focus manages mouse blocking. | [client/main.lua](../client/main.lua) |
 | `SetPlayerOutfitPiece(hash, variant, remove)` | VI:MP | Preferred single-item writer. Pass true to remove. A busy response can be retried. An accepted request still needs a fresh outfit read. | [Client](../client/main.lua) |
-| `JdmLabPiece(hash, variant, remove)` | Lab fallback | Optional lab fallback when the preferred writer is missing. Requires a client that provides this function. | [Client](../client/main.lua) |
-| `SetPlayerOutfitItem(hash, variant)` | VI:MP | Legacy replacement only when enabled and no direct writer exists. Cannot remove a piece. | [Client](../client/main.lua) |
+| RebuildPlayerOutfit | VI:MP | Rebuild when the inventory and the live components disagree. | [Client](../client/outfit.lua) |
 
 ## Body sliders
 

@@ -9,7 +9,7 @@ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'bm-')),file=path.join(tmp,'shops
 const inventory=require('../shared/wardrobe.json').map(({id,sex,label,group,uniform})=>({id,sex,label,group,uniform:uniform||false}));
 const test=`
 dofile('config.lua')
-assert(BMConfig.debug==false)
+assert(BMConfig.debug==nil)
 local stock,commands,kvp,events={},{},{},{}
 function GetCurrentResourceName() return 'bm_appearance' end
 function LoadResourceFile(_,name)return files[name] end
@@ -61,7 +61,7 @@ assert(BMConfig.retail.desks[c]==files['shared/desks.json'][c])
 BMConfig.debug=true
 dofile('server/shops.lua')
 dofile('client/shops.lua')
-assert(commands.bmsurvey and commands.bmcheck and commands.bmpoint and commands.bmdesk)
+assert(not commands.bmsurvey and not commands.bmcheck and not commands.bmpoint and not commands.bmdesk)
 print(#S.sites,'shop counters, purchases, repeat orders, ownership, outfits, distance and debug controls passed')
 `;
 try{

@@ -90,7 +90,7 @@ assert(not F.checkSpawn(42,preset,{wear={}}) and bulk==3)
 local mesh,rebuilds=true,0
 local _,map=F.reader.live()
 local head=map[0x378AD10C].hash
-function GetPlayerOutfitComponents()return mesh and {{category=0x378AD10C,hash=head}} or {} end
+function GetPlayerOutfitComponents()return mesh and {{category=0x378AD10C,hash=head},{category=shirt,hash=105}} or {{category=shirt,hash=105}} end
 function RebuildPlayerOutfit()rebuilds=rebuilds+1 mesh=true return true end
 local seen=assert(F.stageComponents(o))
 mesh=false

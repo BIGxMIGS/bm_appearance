@@ -345,13 +345,7 @@ const BM=(()=>{
                 zone=k;panel.close();selectSection('Details');group='Tattoos';renderStudio();
             });
         }
-        if(options.debug)button('Client capabilities',()=>{
-            page('Client capabilities');
-            for(const [k,v] of Object.entries(caps.functions||{}))line((v?'Available   ':'Missing   ')+k);
-            line('NPC face variants · '+(caps.functions?.JdmLookReport?'inspection via Part IDs only':'reader unavailable'));
-            line('Skin tone · independent application unavailable');
-            line('Function presence does not verify exact face restoration. This build never writes unverified appearance references.');
-        });
+
     }
     $('bmTools').onclick=()=>{if(!busy)tools()};
     async function focus(i){
@@ -387,57 +381,16 @@ const BM=(()=>{
     const key=document.createElement('div');
     key.id='bmCounter';key.hidden=true;
     key.innerHTML='<kbd>E</kbd><div><strong></strong><small></small></div>';
-    const box=document.createElement('aside');
-    box.id='bmSurvey';box.hidden=true;
-    box.innerHTML='<header><strong>Shop counters</strong><button data-op="close">Close</button></header>'+
-        '<small id="bsCount"></small><div id="bsList"></div><strong id="bsName"></strong><small id="bsId"></small>'+
-        '<div id="bsButtons"><button data-op="go">Go to selected</button><button data-op="save">Set counter here</button>'+
-        '<button data-op="advance">Save & next  ·  Num 6</button><button data-op="skip">Next without saving</button></div>'+
-        '<p id="bsInfo" role="status"></p><small>Num 4 · Toggle cursor &nbsp; / &nbsp; Num 6 · Save & next</small>';
-    document.body.append(key,box);
-    let sites=[],index=1,waiting=false;
-    const send=(action,i)=>{if(!waiting)post('bmSurvey',{action,index:i}).catch(()=>{$('bsInfo').textContent='Could not contact game.'})};
-    box.onclick=e=>{
-        const b=e.target.closest('button');if(!b)return;
-        if(b.dataset.id)return send('select',Number(b.dataset.id));
-        if(b.dataset.op==='skip')return send('go',index+1);
-        send(b.dataset.op,index);
-    };
+    document.body.append(key);
     window.addEventListener('message',({data:d})=>{
         if(!d)return;
         if(d.type==='bmDesk'){
-            key.hidden=!d.visible||!box.hidden||!$('app').hidden;
+            key.hidden=!d.visible||!$('app').hidden;
             if(key.hidden)return;
             key.querySelector('strong').textContent=d.title;
             key.querySelector('small').textContent=d.room?'Open wardrobe':d.kind==='salon'?'Style hair':d.kind==='ink'?'Browse tattoos':'Browse shop';
             return;
         }
-        if(d.type==='bmSurveyList'){
-            sites=values(d.sites);
-            $('bsList').replaceChildren(...sites.map((s,n)=>{
-                const b=document.createElement('button');b.dataset.id=n+1;
-                b.append(span('',String(n+1).padStart(2,'0')+'  '+s.name),span('bsCode',s.id));
-                return b;
-            }));return;
-        }
-        if(d.type!=='bmSurvey')return;
-        box.hidden=!!d.closed;
-        if(d.closed||!sites.length)return;
-        key.hidden=true;waiting=!!d.busy;index=d.index;
-        const s=sites[index-1],done=d.done||{};
-        box.classList.toggle('walking',!d.cursor);
-        $('bsName').textContent=s.name+' · '+s.district;
-        $('bsId').textContent=s.id;
-        $('bsInfo').textContent=d.message;
-        $('bsCount').textContent=index+' of '+sites.length+'   /   '+sites.filter(t=>done[t.id]).length+' positioned';
-        for(const b of box.querySelectorAll('button')){
-            b.disabled=waiting||(b.dataset.op==='skip'&&index===sites.length);
-            if(!b.dataset.id)continue;
-            const n=Number(b.dataset.id);
-            b.classList.toggle('placed',!!done[sites[n-1].id]);
-            b.setAttribute('aria-current',String(n===index));
-            if(n===index&&d.cursor)b.scrollIntoView({block:'nearest'});
-        }
-        box.querySelector('[data-op="advance"]').textContent=index===sites.length?'Save last  ·  Num 6':'Save & next  ·  Num 6';
+
     });
 })();
