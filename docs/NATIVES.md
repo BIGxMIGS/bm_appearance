@@ -43,10 +43,9 @@ The sections below include historical bindings and links to earlier versions. Re
 |---|---|---|---|
 | `Citizen.InvokeNative(0xDD880D8F2B9452E2, itemHash)` | Direct hash | Look up the item's category. A failed call, non-integer result or zero means unknown. Cache successful results as unsigned 32-bit slot IDs. | [Client](../client/main.lua) |
 | `GetPlayerOutfit()` | VI:MP | Read the last reported outfit. Each record contains hash, variant and category. The creator resolves the slot from the item hash. | [Client](../client/main.lua) |
-| `SetPlayerOutfit(hashes,variants)` | VI:MP | Replay variants in item order only on verified complete outfits up to 64 pieces. Reject unsafe slot changes and check readback. | [client/main.lua](../client/main.lua) |
+| `Citizen.InvokeNative(0x0AB768C90340657C, ...)` | VI:MP | Temporarily control a private wall actor for outfit replay, then return control to the owner. | [Client](../client/main.lua) |
 | `SetGameMouseBlocked` | VI:MP | Capability check only. Focus manages mouse blocking. | [client/main.lua](../client/main.lua) |
-| `SetPlayerOutfitPiece(hash, variant, remove)` | VI:MP | Preferred single-item writer. Pass true to remove. A busy response can be retried. An accepted request still needs a fresh outfit read. | [Client](../client/main.lua) |
-| RebuildPlayerOutfit | VI:MP | Rebuild when the inventory and the live components disagree. | [Client](../client/outfit.lua) |
+| `SetPlayerOutfitPiece(hash, variant, remove)` | VI:MP | Preferred single-item writer. Pass true to remove. A busy response can be retried. An accepted request still needs a fresh outfit read. | [Client](../client/outfit.lua) |
 
 ## Body sliders
 

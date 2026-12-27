@@ -198,16 +198,6 @@ RegisterNetEvent('bm_appearance:fault',function(stage,model,category,item,varian
     if not ({reported=true,missing=true,variant=true,component=true,reader=true,scene=true,restore=true,invalid=true,exception=true})[reason] then return end
     fault(sessions[tonumber(source)],stage,model,category,item,variant,reason)
 end)
--- Dev verification of the delayed Cuban shirt read. Never transmit asset tokens to logs.
-RegisterNetEvent('bm_appearance:wearSample',function(variant,count,base)
-    local session=sessions[tonumber(source)]
-    if not session or not ({['00000000']=true,['44E21C90']=true,D0E9DCBF=true,F656C40F=true})[variant] then return end
-    if type(count)~='number' or count%1~=0 or count<4 or count>64 or type(base)~='boolean' then return end
-    local now=os.time()
-    if now<(session.nextWearSample or 0) then return end
-    session.nextWearSample=now+2
-    print(('[BM wear] shirt=F767B83D variant=%s items=%d base=%s delayed=matched'):format(variant,count,tostring(base)))
-end)
 RegisterNetEvent('bm_appearance:wallRetry',function(reason)
     local session=sessions[tonumber(source)]
     if not session or not ({absent=true,failed=true,outfit=true,ready=true})[reason] then return end

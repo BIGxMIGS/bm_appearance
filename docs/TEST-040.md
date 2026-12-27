@@ -4,9 +4,9 @@ Use VI:MP 0.3.9 or newer on an isolated test server with a disposable copy of th
 
 ## Appearance records
 
-With the default creator settings, selection captures a local draft. Each readable outfit item retains its category, hash and variant. A matching component marks the row rendered. This flag records native evidence, not a screenshot or proof of visible pixels. An uncategorised item needs an unambiguous component match. Duplicate slots, missing mandatory anatomy and unavailable skin tone cannot safely be guessed. A garment edit first restores displaced parts individually. Conflicting full-body garments can intentionally replace other layers. Recovery has a bounded fallback to a complete outfit.
+With the default creator settings, selection captures a local draft. Each readable outfit item retains its category, hash and variant. A matching component marks the row rendered. This flag records native evidence, not a screenshot or proof of visible pixels. An uncategorised item needs an unambiguous component match. Duplicate slots, missing mandatory anatomy and unavailable skin tone cannot safely be guessed. A garment edit first restores displaced parts individually. Conflicting full-body garments can intentionally replace other layers. Recovery uses the saved base and individual pieces.
 
-Finish submits the appearance document including outfit.items, identity, styles, hair, wear and supported body controls through the existing revision-controlled storage path. Standalone storage uses creator_characters.appearance. No schema migration. Preview, Cancel and spawn repair do not commit an appearance. Shop purchases are separate. Native asset references stay on the client. Old records cannot supply variants they never recorded. Secondary wall actors use model clothing until selected.
+Finish submits the appearance document including outfit.items, identity, styles, hair, wear and supported body controls through the existing revision-controlled storage path. Standalone storage uses creator_characters.appearance. No schema migration. Preview, Cancel and spawn repair do not commit an appearance. Shop purchases are separate. The appearance document can include model asset references. Old records cannot supply variants they never recorded. Check each wall actor against its saved outfit before and after switching slots.
 
 ## Acceptance run
 

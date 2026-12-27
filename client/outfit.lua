@@ -546,10 +546,6 @@ function A.edit(p,preset,data)
                     return
                 end
             end
-            local shirt=map(o)['1B3E549C']
-            if alive() and shirt and shirt.h=='F767B83D' and TriggerServerEvent then
-                TriggerServerEvent('bm_appearance:wearSample',shirt.v,#o.items,o.refs~=nil)
-            end
         end)
     end
     return true,nil,nil,nil,outputs(o)

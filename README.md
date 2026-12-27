@@ -4,26 +4,28 @@ Character creation, wardrobes and spawn selection for VI:MP.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-**0.4.0 test candidate** · [Stable 0.3.8 rollback](https://github.com/BIGxMIGS/bm_appearance/releases/tag/v0.3.8) · [Configuration](config.lua) · [Test plan](docs/TEST-040.md)
+**[Download 0.4.0](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.4.0/bm_appearance-v0.4.0.zip)** · [Stable 0.3.8 rollback](https://github.com/BIGxMIGS/bm_appearance/releases/tag/v0.3.8) · [Configuration](config.lua) · [Test plan](docs/TEST-040.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build includes local wardrobe thumbnails and a north-up map of Leonida. Standalone servers use VI:MP’s built-in SQLite database.
 
 ## Character selection in 0.4.0
 
-The combined selector puts character details, the map and spawn locations together on the left. Choose an initial tile to move the camera along the wall. Other characters can use default clothing while the selected player loads their saved outfit. Only one creation tile appears while slots remain.
+The combined selector puts character details, the map and spawn locations together on the left. Choose an initial tile to move the camera along the wall. With `wallOutfits = true`, each wall character previews its saved outfit. A failed transfer can show default clothes until you select that character. The selector retries a missing lineup once. Only one creation tile appears while slots remain.
 
 - Set `serverLogo` to a filename in [logo](logo/README.md) or leave it false for text only.
 - Adjust the wall position and spacing in BMConfig.selector. Set BMConfig.arrival.enabled to false to disable the aerial camera or use /skiparrival during the flight.
 - Standalone players can permanently delete an archived character using its red bin and the confirmation prompt. Back up your database first.
 - Fast loading checks the outfit twice before saving. If a preview is incomplete, reload it before trying again.
 
+Clothing searches follow the current ped. Shared accessories can appear for both. Ped searches stay in the selected Male or Female tab.
+
 ## Saved appearance checks
 
 All ped models use the same checks, including models without catalogue variation data. With fastLoad enabled and clothingAfterEntry set to creator, saving requires two matching outfit reads including the head, eyes, upper and lower body and skin tone. The server validates the snapshot against the selected model and saved identity. If a model never reports a skin tone, choose another model. Existing configurations must set allowReEdit to false to disable selector edits.
 
-After arrival or respawn, a background check compares the current outfit against the saved items and variants. Matching outfits need no writes. A small change to removable clothing can be repaired individually. Identity changes need a full outfit replay. On supported clients, a previously visible body component that disappears can trigger RebuildPlayerOutfit. This check never writes to the database.
+After arrival or respawn, a background check compares the current outfit against the saved items and variants. Matching outfits need no writes. The client restores the saved base when needed and applies individual pieces. Some clothing combinations can still hide part of the torso or waist even if the item list matches. This check never writes to the database.
 
-Older characters can use saved outfits or recorded styles. Missing historical variations cannot be reconstructed. The wall uses model defaults for secondary NPCs. The local player receives the saved outfit before entry.
+Older characters can use saved outfits or recorded styles. Missing historical variations cannot be reconstructed. The local player receives the saved outfit before entry.
 
 ## Server update alerts
 
@@ -60,7 +62,7 @@ All 113 counters passed simulated checkout, ownership and distance checks. Check
 
 ## Faster outfit loading
 
-The local player uses a saved item list and a private cache of model asset references when available. The client applies wardrobe changes after the base appearance has loaded. A failed load leaves the saved character unchanged.
+The appearance record includes the saved item list and optional model asset references. The client can also reuse cached references. The client applies wardrobe changes after the base appearance has loaded. A failed load leaves the saved character unchanged.
 
 ## Roadmap
 
