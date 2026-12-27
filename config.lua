@@ -31,6 +31,7 @@ BMConfig = {
     bucketBase = 1800000,
     -- Manual HOME capture. Keep the original ped height and native heading.
     -- Wall preview only. Native heading in radians. The room below remains the editor.
+    wallOutfits = true, -- dev test, dress local lineup actors before revealing the selector
     selector = {label="Mural", fixed=true, exact=true, x=-635.0, y=329.5, z=3.1,
         heading=4.712592654, spacing=1.15, panMs=520, scenario=0x095F69FC}, -- Lean Wall Back Drink Gang Vibe
     room = {label="BM studio", interior=true, fixed=true, x=1.373, y=3514.733, z=3.717, heading=2.69},

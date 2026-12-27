@@ -208,6 +208,16 @@ RegisterNetEvent('bm_appearance:wearSample',function(variant,count,base)
     session.nextWearSample=now+2
     print(('[BM wear] shirt=F767B83D variant=%s items=%d base=%s delayed=matched'):format(variant,count,tostring(base)))
 end)
+RegisterNetEvent('bm_appearance:wallSample',function(seat,status)
+    local session=sessions[tonumber(source)]
+    if not session or type(seat)~='number' or seat%1~=0 or seat<1 or seat>32 then return end
+    if not ({matched=true,skipped=true,transfer=true,replay=true,verify=true,exception=true,['return']=true})[status] then return end
+    session.wallLog=session.wallLog or {}
+    local now=os.time()
+    if now<(session.wallLog[seat] or 0) then return end
+    session.wallLog[seat]=now+3
+    print(('[BM wall] seat=%d outfit=%s'):format(seat,status))
+end)
 local function join(id)
     local src=tonumber(id)
     if not src or sessions[src] then return end

@@ -1176,7 +1176,7 @@ local function shape(ped,values)
     local ok,result,available=pcall(applyShape,ped,values)
     return ok and result==true,ok and available or nil
 end
--- Stand-ins are local CreatePed entities only. Never pass one to player outfit or ownership code.
+-- Stand-ins are private CreatePed entities and never enter character ownership or saves.
 -- The owner is the player entity. Roster keys persist across camera changes.
 warm.extras={}
 function warm.removeExtra(key)
@@ -1188,6 +1188,7 @@ function warm.removeExtra(key)
     end
 end
 function warm.clearWall()
+    warm.restoreControl(true)
     warm.owner,warm.signature,warm.middle,warm.previous=nil,nil,nil,nil
     for id in pairs(warm.extras) do warm.removeExtra(id) end
 end
@@ -1214,7 +1215,7 @@ function warm.arrange(request)
         if preset and type(record.key)=='string' then
             n=n+1
             if record.key==request.wallKey then seat=n
-            else wanted[record.key]={index=n,model=preset.model,site=warm.wallSite(n),body=record.body} end
+            else wanted[record.key]={index=n,model=preset.model,site=warm.wallSite(n),body=record.body,look=record,preset=preset} end
         end
     end
     for id,entry in pairs(warm.extras) do
@@ -1274,6 +1275,102 @@ function warm.populate(wanted)
     local timeout=GetGameTimer()+5000
     while waiting>0 and opened and inEntry and GetGameTimer()<timeout do Wait(25) end
 end
+-- VI:MP only exposes outfit streaming for the controlled ped. Borrow one local
+-- actor at a time while the private selector is covered. Never change models here.
+function warm.take(p)
+    if not DoesEntityExist(p) then return false end
+    Citizen.InvokeNative(0x0AB768C90340657C,GetPlayerIndex(),p,true,false,false)
+    for i=1,30 do
+        Wait(50)
+        if PlayerPedId()==p then return true end
+    end
+    return false
+end
+function warm.restoreControl(stop)
+    local loan=warm.loan
+    if not loan then return true end
+    loan.cancelled=true
+    for attempt=1,2 do
+        if PlayerPedId()==loan.owner then break end
+        if PlayerPedId()~=loan.actor or not DoesEntityExist(loan.owner)
+            or GetEntityModel(loan.owner)~=loan.model then return false end
+        if stop then
+            pcall(Citizen.InvokeNative,0x0AB768C90340657C,GetPlayerIndex(),loan.owner,true,false,false)
+            break
+        end
+        pcall(warm.take,loan.owner)
+    end
+    if PlayerPedId()~=loan.owner then return false end
+    warm.loan=nil
+    return true
+end
+function warm.dressWall(owner)
+    if not BMConfig.wallOutfits then return true end
+    local epoch,replace=generation,{}
+    local deadline=GetGameTimer()+4000
+    local function active()
+        return generation==epoch and opened and inEntry and staging and warm.rosterView and warm.loadingRoster and not pedMenu
+    end
+    for _,entry in pairs(warm.extras) do entry.failed=not entry.dressed end
+    for id,r in pairs(warm.extras) do
+        if not active() or PlayerPedId()~=owner then return false end
+        local actor=r.ped
+        if not r.dressed then
+            local status='skipped'
+            if actor and actor~=owner and DoesEntityExist(actor) and GetEntityModel(actor)==tonumber(r.model)
+                and Citizen and Citizen.InvokeNative and GetPlayerIndex and GetGameTimer()<deadline
+                and BMOutfit.validate(r.look.outfit,r.model,r.look.wear,r.look.styles) then
+                local loan={owner=owner,model=GetEntityModel(owner),actor=actor}
+                warm.loan=loan
+                local function valid()
+                    return warm.loan==loan and not loan.cancelled and active() and warm.extras[id]==r
+                        and r.ped==actor and PlayerPedId()==actor and GetGameTimer()<deadline
+                end
+                local ok,result=pcall(function()
+                    ClearPedTasksImmediately(actor,false,false)
+                    if not warm.take(actor) or not valid() then return 'transfer' end
+                    local actual=BMOutfit.replay(actor,r.preset,r.look,valid)
+                    if not actual or not valid() then return 'replay' end
+                    shape(actor,r.body or {})
+                    Wait(150)
+                    if valid() and BMOutfit.checkSpawn(actor,r.preset,r.look,valid) and valid() then return 'matched' end
+                    return 'verify'
+                end)
+                local back=warm.restoreControl()
+                BMOutfit.issue=nil
+                status=ok and result or 'exception'
+                if not back then status='return' end
+                if not back or not active() or warm.extras[id]~=r then
+                    TriggerServerEvent('bm_appearance:wallSample',r.index,status)
+                    return false
+                end
+                hold(owner)
+                if status~='matched' and status~='transfer' then
+                    -- A cancelled job can leave a half-dressed actor. Replace it with
+                    -- a clean stand-in and promote this seat on the next click.
+                    replace[id]=r
+                elseif DoesEntityExist(actor) and GetEntityModel(actor)==tonumber(r.model) then
+                    local pos=r.site
+                    FreezeEntityPosition(actor,true)
+                    SetEntityCoordsNoOffset(actor,vector3(pos.x,pos.y,pos.z),false,false,false,-1.0)
+                    warm.leanAt(actor,pos)
+                    r.dressed=status=='matched' and warm.showExtra(r)
+                    r.failed=not r.dressed
+                end
+            end
+            TriggerServerEvent('bm_appearance:wallSample',r.index,status)
+        end
+    end
+    if next(replace) and active() then
+        for id,r in pairs(replace) do
+            warm.removeExtra(id)
+            r.ped=nil
+        end
+        warm.populate(replace)
+    end
+    return active() and PlayerPedId()==owner
+end
+
 function warm.pan()
     local from,to,cam=warm.previous,appliedLens,camera
     warm.previous=nil
@@ -1592,6 +1689,7 @@ end)
 
 RegisterNUICallback('characterScene', function(data, reply)
     if not opened or not inEntry or type(data) ~= 'table' or staging then return reply({ok = false}) end
+    if warm.loan and not warm.restoreControl(true) then return reply({ok=false,error='Selector control unavailable.'}) end
     local action = data.action
 
     if action=='body' then
@@ -1681,7 +1779,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             if switching then
                 local owner=warm.owner.key==data.wallKey
                 local item=owner and warm.owner or warm.extras[data.wallKey]
-                if owner or warm.showExtra(item) then
+                if owner or (item and not item.failed and warm.showExtra(item)) then
                     warm.previous=appliedLens
                     previewSite=item.site
                     warm.orbit,viewForward,framing=0,nil,'body'
@@ -1759,7 +1857,10 @@ RegisterNUICallback('characterScene', function(data, reply)
                     if not placed then return false,'The preview location could not load.' end
                     destination=spot or destination
                     previewSite=destination
-                    if others and not switching then warm.populate(others) end
+                    if others then
+                        if not switching then warm.populate(others) end
+                        if not warm.dressWall(ped) then return false,'Could not return to the selected character.' end
+                    end
                 end
             end
             if BMConfig.clothingAfterEntry=='inventory' then
@@ -1830,6 +1931,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             placement = {ticket = data.ticket, destination = destination, travelWarning=reader.hasNpc(data.wear) and warning}
             return true
         end)
+        if warm.loan then warm.restoreControl() end
         if warm.loadingRoster then
             warm.reveal()
             ClearFocus()
@@ -2013,6 +2115,7 @@ end)
 
 AddEventHandler('onClientResourceStop', function(resource)
     if resource ~= GetCurrentResourceName() then return end
+    warm.restoreControl(true)
     if bodyReady then shape(PlayerPedId(),{}) end
     clearCopies()
     if inEntry then release() end

@@ -319,7 +319,7 @@ async function selectSlot(slot) {
     }
     $('rosterFallback').textContent='';
     const lineup=[...rows.values()].filter(r=>r.preset&&!r.archived).sort((a,b)=>a.slot-b.slot)
-        .map(r=>({key:wallKey(r),preset:r.preset,body:r.body}));
+        .map(r=>({key:wallKey(r),preset:r.preset,body:r.body,...(r===row?{}:{outfit:r.outfit,wear:r.wear,styles:r.styles,hair:r.hair})}));
     const result=await scene('preview',{lineup,wallKey:wallKey(row),preset:row.preset,outfit:row.outfit,citizen_id:row.citizen_id,revision:row.revision,body:row.body,hair:row.hair,styles:row.styles,wear:row.wear,frame:'body',reposition:true,roster:true});
     $('app').classList.remove('room-live');
     if(result.ok) $('app').classList.remove('roster-covering');
