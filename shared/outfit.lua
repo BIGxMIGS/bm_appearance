@@ -18,11 +18,19 @@ local function keys(t,schema)
     for k in pairs(t) do if not schema[k] then return false end end
     return true
 end
-local header={v=true,items=true,model=true}
+-- VI:MP v1 asset reference header followed by 1..6 packed 12-byte references.
+function A.validRefs(t,m)
+    if type(t)~='string' or #t>189 or type(m)~='string' then return false end
+    local key,packed=t:match('^v1:6af783d4:(%x+):(%x+)$')
+    if not key or #key~=16 or key~=m:lower():gsub('^0x','') or packed:sub(1,2)~='01' then return false end
+    local n=tonumber(packed:sub(3,4),16)
+    return n and n>=1 and n<=6 and #packed==16+24*n and packed:sub(5,8)=='0000'
+end
+local header={v=true,items=true,model=true,refs=true}
 local fields={h=true,c=true,v=true,rendered=true}
 local function index(o,model,wear,styles)
     if not keys(o,header) or type(model)~='string' or #model>18 or model~=o.model
-        or o.v~=2 or type(o.items)~='table' then return end
+        or (o.refs~=nil and not A.validRefs(o.refs,model)) or o.v~=2 or type(o.items)~='table' then return end
     local count=#o.items
     if count<4 or count>64 then return end
     local byHash,bySlot={},{}

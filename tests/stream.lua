@@ -36,14 +36,21 @@ function GetPlayerOutfitComponents()
 end
 function SetResourceKvp(k,v)kv[k]=v end
 function GetResourceKvpString(k)return kv[k] end
-function GetPlayerOutfitRefs()return 'v1:mock' end
-local preset={model='100'}
-local saved=assert(A.forSave(8,'100',{wear={}}))
+local refs='v1:6af783d4:0000000000000064:010100000000803f'..string.rep('1',24)
+function GetPlayerOutfitRefs()return refs end
+local preset={model='0x0000000000000064'}
+local base=assert(A.assemble(8,preset,{wear={}}))
+assert(base.refs==refs and not A.validRefs(refs,'0x0000000000000065'))
+A.hair,A.styles=function()end,function()end
+A.begin(8,preset,{},base)
+local saved=assert(A.forSave(8,'0x0000000000000064',{wear={}}))
 for _,part in ipairs(saved.items) do assert(part.rendered==true) end
+assert(saved.refs==refs)
+A.clear()
 local data={outfit=saved,wear={}}
 local restored=0
 function SetPlayerOutfitRefs(token)
-    assert(token=='v1:mock')
+    assert(token==refs)
     restored=restored+1
     return true
 end
@@ -51,21 +58,20 @@ function GetPlayerOutfitRefsState()initialize() return 2 end
 rows[1].hash=42
 assert(A.replay(8,preset,data) and restored==1)
 local builds=0
-function RebuildPlayerOutfit()builds=builds+1 broken=false omit=false return true end
+function RebuildPlayerOutfit()builds=builds+1 error('unexpected rebuild')end
+function GetPlayerOutfitRefsState()initialize() broken=false omit=false return 2 end
 broken=true
-assert(A.replay(8,preset,data) and builds==1)
+assert(A.replay(8,preset,data) and restored==2)
 omit=true
-assert(A.replay(8,preset,data) and builds==2)
+assert(A.replay(8,preset,data) and restored==3)
 broken=true
-function RebuildPlayerOutfit()return false end
-function SetPlayerOutfit()return true end
-assert(not A.replay(8,preset,data))
-assert(not A.forSave(8,'100',{wear={}}))
-broken=false
 SetPlayerOutfitRefs=nil
+assert(not A.replay(8,preset,data))
+assert(not A.forSave(8,preset.model,{wear={}}))
+broken=false
 table.remove(rows,1)
-function SetPlayerOutfit()readyAt=now+2350 return true end
-assert(A.replay(8,preset,data) and not readyAt)
+function SetPlayerOutfitPiece(h) assert(h==0x378AD10C) readyAt=now+2350 return true end
+assert(A.replay(8,preset,data) and not readyAt and builds==0)
 print('Independent 100 ms reader limits, asset restore, missing face and clothes, refusal and delayed head passed')
 
 local live=A.reader.live
@@ -74,7 +80,7 @@ A.reader.live=function()
     if slots then slots[0x378AD10C]=nil end
     return items,slots,why
 end
-local inferred=assert(A.forSave(8,'100',{wear={}}))
+local inferred=assert(A.forSave(8,'0x0000000000000064',{wear={}}))
 assert(A.contains(inferred,saved))
 print('Uncategorised head matched through components without losing its variant')
 
@@ -97,12 +103,12 @@ function SetPlayerOutfit()error('unexpected bulk write')end
 for slot in pairs(A.body) do
     missing=tonumber(slot,16)
     local ok,method=A.checkSpawn(8,preset,data)
-    assert(ok and method=='body' and not missing)
+    assert(ok and method=='pieces' and not missing)
 end
 assert(repairs==4)
 print('All four hidden anatomical components restored individually on spawn')
 local replaced=0
-function SetPlayerOutfitItem(h,v)
+function SetPlayerOutfitPiece(h,v)
     assert(h==0xB7174333 and v==7)
     replaced=replaced+1
     rows[6].variant=v
@@ -111,4 +117,4 @@ end
 rows[6].variant=3
 assert(A.replay(8,preset,data))
 assert(replaced==1 and rows[6].variant==7)
-print('Occupied-slot replacement selected for a single variation change')
+print('Piece write selected for a single variation change')

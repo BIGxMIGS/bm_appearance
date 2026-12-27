@@ -169,191 +169,145 @@ end
 local function piece(alive,r,remove)
     return submit(alive,SetPlayerOutfitPiece,tonumber(r.h,16),tonumber(r.v,16),remove)
 end
--- Model refs are private local native output. Never execute a token from NUI or another player.
+-- Capture while the ped is still wearing its own asset. Store this independently
+-- of the final item rows so later edits never become a replacement base.
 local function refKey(o)
-    local t={'bm4',o.model}
-    for _,r in ipairs(o.items) do if A.identitySlots[r.c] then t[#t+1]=r.c..r.h..r.v end end
-    table.sort(t)
-    return table.concat(t,'-')
+    local key='bm5-'..o.model
+    local t=map(o)
+    for _,c in ipairs({'378AD10C','EA24B45E','3817131D','44925BFD','2B7F9BC8'}) do
+        if t[c] then key=key..t[c].h..t[c].v end
+    end
+    return key
+end
+local function cached(o)
+    if o.refs and A.validRefs(o.refs,o.model) then return o.refs end
+    if not GetResourceKvpString then return end
+    local ok,t=pcall(GetResourceKvpString,refKey(o))
+    if ok and A.validRefs(t,o.model) then return t end
 end
 local function remember(o)
-    if not GetPlayerOutfitRefs or not SetResourceKvp then return end
-    local ok,value=pcall(GetPlayerOutfitRefs)
-    if ok and type(value)=='string' and value:sub(1,3)=='v1:' then pcall(SetResourceKvp,refKey(o),value) end
+    if o.refs and SetResourceKvp then pcall(SetResourceKvp,refKey(o),o.refs) end
 end
-local function base(o,alive)
-    if not (GetResourceKvpString and SetPlayerOutfitRefs and GetPlayerOutfitRefsState) then return true end
-    if GetPlayerModelChangeState and GetPlayerModelChangeState()~=2 then return true end
-    local token=GetResourceKvpString(refKey(o))
-    if not token or token=='' then return true end
-    for attempt=1,2 do
-        if not submit(alive,SetPlayerOutfitRefs,token) then return true end
-        local deadline=GetGameTimer()+15500
-        repeat
-            Wait(100)
-            if not alive() then return false end
-            local state=GetPlayerOutfitRefsState()
-            if state==2 then return true end
-            if state==-1 then break end
-            if GetGameTimer()>=deadline then return false end
-        until false
-    end
-    return true
-end
-local function complete(o,alive)
-    local ids,variants={},{}
-    local function add(x)
-        ids[#ids+1]=tonumber(x.h,16)
-        variants[#ids]=tonumber(x.v,16)
-    end
-    local dye
-    for _,x in ipairs(o.items) do
-        if x.c=='83BC550A' then dye=x else add(x) end
-    end
-    if dye then add(dye) end
-    return submit(alive,SetPlayerOutfit,ids,variants)
-end
--- Streaming can evict a previously accepted slot, including the head.
--- Compare even incomplete reads against the draft. One repair per slot per
--- edit prevents incompatible pairs continually knocking one another off.
-local function repair(p,target,alive,prior,attempted,required)
-    local actual=frame(p,target.model,true)
-    if not actual or not alive() then return end
-    local current=map(actual)
-    local seen=meshes(actual)
-    for _,r in ipairs(target.items) do
-        local c=tonumber(r.c,16)
-        local hidden=seen and next(seen) and required[c] and not seen[c]
-        if identical(prior[r.c],r) and (hidden or not identical(current[r.c],r)) and not attempted[r.c] then
-            attempted[r.c]=true
-            if not piece(alive,r,false) then return end
-            Wait(120)
+local function captureBase(o,alive)
+    if not o then return end
+    if GetPlayerOutfitRefs then
+        for i=1,3 do
             if not alive() then return end
-            actual=frame(p,target.model,true)
-            if not actual then return end
-            current=map(actual)
-            seen=meshes(actual)
+            local ok,t,why=pcall(GetPlayerOutfitRefs)
+            if ok and A.validRefs(t,o.model) then o.refs=t remember(o) return end
+            if not ok or (why~='busy' and why~='no outfit refs') then break end
+            if i<3 then Wait(150) end
         end
     end
+    o.refs=cached(o)
 end
--- Some garments suppress a mesh after the first successful item read.
--- Put the original anatomy back last, without removing the garment first.
-local function recoverBody(p,target,alive,required)
-    if not SetPlayerOutfitPiece or not alive() then return end
-    local body={}
-    for _,r in ipairs(target.items) do
-        if A.body[r.c] then body[r.c]=r end
-    end
-    local written={}
-    repair(p,target,alive,body,written,required)
-    if next(written) then return settle(p,target.model,alive,1050,target,required) end
-end
--- Never remove a body piece. Make additions before retiring displaced garments.
-local function transact(p,target,alive,evidence,preview)
-    local m=target.model
-    local before=frame(p,m)
-    local required={}
-    local want=map(target)
-    for _,r in ipairs(target.items) do if r.rendered and A.body[r.c] then required[tonumber(r.c,16)]=true end end
-    for c in pairs(evidence or {}) do if want[hex(c)] then required[c]=true end end
-    if before then
-        for c in pairs(meshes(before) or {}) do
-            local k=hex(c)
-            if want[k] and A.body[k] then required[c]=true end
-        end
-    end
-    if before and matches(before,target) then
-        if visible(before,required) then
-            if not preview then return before,'matched' end
-            local stable=settle(p,m,alive,480,target,required)
-            if stable then return stable,'matched' end
-        end
-        local recovered=recoverBody(p,target,alive,required)
-        if recovered then return recovered,'body' end
-        if submit(alive,RebuildPlayerOutfit) then
-            local rebuilt=settle(p,m,alive,2000,target,required)
-            if rebuilt then return rebuilt,'rebuild' end
-        end
-    end
-    if not alive() then return end
-    local old=before and map(before) or {}
-    local major=not before
-    for c in pairs(A.identitySlots) do if want[c] and not identical(old[c],want[c]) then major=true end end
-    if major and not base(target,alive) then return end
-    if major and alive() then
-        before=frame(p,m)
-        old=before and map(before) or {}
-        major=not before
-        for c in pairs(A.identitySlots) do if want[c] and not identical(old[c],want[c]) then major=true end end
-    end
-    if before and matches(before,target) and visible(before,required) and alive() then return before,'matched' end
-    -- Native occupied-slot replacement captures body layers separately.
-    -- Never use it for removals, multiple slots or an identity change.
-    if not major and SetPlayerOutfitItem then
-        local delta
-        local eligible=#before.items==#target.items
-        for _,r in ipairs(target.items) do
-            if not identical(old[r.c],r) then
-                if delta or not old[r.c] or not BMConfig.removable[r.c] then eligible=false end
-                delta=r
-            end
-        end
-        if eligible and delta and alive() then
-            local ok,sent=pcall(SetPlayerOutfitItem,tonumber(delta.h,16),tonumber(delta.v,16))
-            if ok and sent then
-                local applied=settle(p,m,alive,2900,target,required)
-                if applied then return applied,'occupied' end
-                local recovered=recoverBody(p,target,alive,required)
-                if recovered then return recovered,'body' end
-                major=true
-            end
-        end
-    end
-    if not major and SetPlayerOutfitPiece then
-        local changed,attempted=false,{}
-        for _,x in ipairs(target.items) do
-            if not identical(x,old[x.c]) then
-                local sent,reason=piece(alive,x,false)
-                if not sent then
-                    if reason=='busy' or reason=='invalid piece' or reason=='unknown item' then return nil,nil,reason end
-                    major=true break
-                end
-                changed=true
-                Wait(120)
-                repair(p,target,alive,old,attempted,required)
-            end
-        end
-        if not major and alive() then
-            local live=frame(p,m)
-            for _,r in ipairs(live and live.items or {}) do
-                if BMConfig.removable[r.c] and not want[r.c] and not A.identitySlots[r.c] then
-                    if not piece(alive,r,true) then major=true break end
-                    changed=true
-                    Wait(120)
-                    repair(p,target,alive,old,attempted,required)
-                end
-            end
-            if changed and not major then
-                local result=settle(p,m,alive,1400,target,required)
-                if result then return result,'pieces' end
-                local recovered=recoverBody(p,target,alive,required)
-                if recovered then return recovered,'body' end
-            end
-        end
-    end
-    if not complete(target,alive) then return end
-    -- VI:MP queues off-catalog heads and eyes after its initial bulk build.
-    local result=settle(p,m,alive,3600,target,required)
-    if not result then result=recoverBody(p,target,alive,required) end
-    if not result and submit(alive,RebuildPlayerOutfit) then
-        result=settle(p,m,alive,2200,target,required) or recoverBody(p,target,alive,required)
-    end
-    if not result and preview and not RebuildPlayerOutfit and complete(target,alive) then
-        result=settle(p,m,alive,3100,target,required)
-    end
-    return result,'snapshot'
+local function restoreBase(target,alive)
+    local token=cached(target)
+    if not token or not SetPlayerOutfitRefs or not GetPlayerOutfitRefsState then return false end
+    if GetPlayerModelChangeState and GetPlayerModelChangeState()~=2 then return false end
+    if not submit(alive,SetPlayerOutfitRefs,token) then return false end
+    local untilTime=GetGameTimer()+15500
+    repeat
+        Wait(100)
+        if not alive() then return end
+        local state=GetPlayerOutfitRefsState()
+        if state==2 then return true end
+        if state==-1 then return false end
+    until GetGameTimer()>=untilTime
+    return nil
 end
 
+-- A queued write has not necessarily streamed yet. A failed read never proves removal.
+local function change(p,m,alive,r,remove)
+    local sent,why=piece(alive,r,remove)
+    if not sent then return false,why end
+    local deadline=GetGameTimer()+8400
+    repeat
+        Wait(120)
+        if not alive() then return false,'cancelled' end
+        local o=frame(p,m,true)
+        if o and #o.items>0 then
+            local actual=map(o)[r.c]
+            if remove then
+                if not actual or actual.h~=r.h then return true end
+            elseif identical(actual,r) then return true end
+        end
+    until GetGameTimer()>=deadline
+    A.issue={reason='missing',c=r.c,h=r.h,v=r.v}
+    return false,'Piece did not finish loading.'
+end
+local function apply(p,source,target,alive,evidence)
+    local want,old=map(target),map(frame(p,target.model,true) or source)
+    if not alive() then return end
+    local required={}
+    for c in pairs(evidence or {}) do if want[hex(c)] then required[c]=true end end
+    for _,r in ipairs(target.items) do
+        if r.rendered and A.body[r.c] then required[tonumber(r.c,16)]=true end
+    end
+    local m=target.model
+    local function read()
+        if alive() then return frame(p,m,true) end
+    end
+    -- Reconcile by native slot. Do not remove the old item from an occupied slot.
+    for _,r in ipairs(target.items) do
+        if not identical(old[r.c],r) then
+            local ok,msg=change(p,m,alive,r,false)
+            if not ok then return nil,msg end
+        end
+    end
+    local actual=read()
+    if not actual then return end
+    for _,r in ipairs(actual.items) do
+        if not want[r.c] and BMConfig.removable[r.c] and not A.identitySlots[r.c] then
+            local ok,msg=change(p,m,alive,r,true)
+            if not ok then return nil,msg end
+        end
+    end
+    -- The plain tucked Cuban shirt can mask the waist despite a successful
+    -- item read. Reassert the exact original upper body once after fitting it.
+    local top=want['1B3E549C']
+    local tuck=top and top.h=='F767B83D' and not identical(old[top.c],top)
+        and (top.v=='44E21C90' or top.v=='00000000')
+    actual=read()
+    if not actual then return end
+    local found,seen=map(actual),meshes(actual)
+    for _,r in ipairs(target.items) do
+        local c=tonumber(r.c,16)
+        if not identical(found[r.c],r) or (required[c] and seen and not seen[c])
+            or (tuck and r.c=='3817131D') then
+            local ok,msg=change(p,m,alive,r,false)
+            if not ok then return nil,msg end
+            actual=read()
+            if not actual then return end
+            found,seen=map(actual),meshes(actual)
+        end
+    end
+    local result=settle(p,m,alive,950,target,required)
+    if result then result.refs=target.refs or source.refs end
+    return result
+end
+local function transact(p,target,alive,evidence,restore)
+    if not alive() then return end
+    local m=target.model
+    local current=frame(p,m,true)
+    if current and matches(current,target) and visible(current,evidence) then
+        current.refs=cached(target)
+        return current,'matched'
+    end
+    local loaded=false
+    if restore or not current or not A.validate(current,m) then
+        loaded=restoreBase(target,alive)
+        if loaded==nil or not alive() then return end
+        if loaded then
+            current=settle(p,m,alive,1800)
+            if not current then return end
+        end
+    end
+    if not current then return end
+    current.refs=cached(target)
+    local result,why=apply(p,current,target,alive,evidence)
+    return result,loaded and 'snapshot' or 'pieces',why
+end
 local function item(x) return (A.catalogue or {})[tonumber(x.h,16)] or {} end
 local function family(x)
     local i=item(x)
@@ -371,7 +325,7 @@ local function clashes(x,y)
     return BMConfig.spans(suit,family(y),b.slot=='Vests' or y.c=='485EE834' or y.c=='AC641C9A')
 end
 function A.plan(source,choices)
-    local result={items={},v=2,model=source.model}
+    local result={items={},v=2,model=source.model,refs=source.refs}
     local excluded,losers={},{}
     local function free(x)
         for _,y in ipairs(result.items) do if clashes(x,y) then return false end end
@@ -484,9 +438,7 @@ end
 function A.assemble(p,preset,data,valid)
     local alive=job(p,preset.model,valid)
     local origin=settle(p,preset.model,alive,2200)
-    if not origin and alive() and submit(alive,RebuildPlayerOutfit) then
-        origin=settle(p,preset.model,alive,2500)
-    end
+    captureBase(origin,alive)
     if origin and A.validate(origin,preset.model,data.wear,data.styles) and not next(data.hair or {}) and not next(data.styles or {}) then return origin end
     if origin then return build(p,preset,data,origin,origin,alive,false) end
 end
@@ -500,10 +452,22 @@ end
 function A.replay(p,preset,data,valid)
     local target=saved(preset,data)
     if not target and data.outfit then return end
-    if not target then target=A.assemble(p,preset,data,valid) end
+    local fresh=not target
+    if fresh then target=A.assemble(p,preset,data,valid) end
     if not target then return end
     local alive=job(p,preset.model,valid)
-    local restored=transact(p,target,alive,nil,true)
+    -- Legacy characters have only item rows. Capture the asset before the
+    -- first edit, never after the wardrobe has changed.
+    if not fresh and not target.refs and not cached(target) then
+        local initial=frame(p,preset.model)
+        if initial then
+            captureBase(initial,alive)
+            if refKey(initial)==refKey(target) then target.refs=initial.refs end
+        end
+    end
+    local required={}
+    for _,r in ipairs(target.items) do if r.rendered and A.body[r.c] then required[tonumber(r.c,16)]=true end end
+    local restored=transact(p,target,alive,required,not fresh)
     if restored and alive() then return restored end
 end
 function A.checkSpawn(p,preset,data,valid,evidence)
@@ -517,7 +481,7 @@ function A.checkSpawn(p,preset,data,valid,evidence)
     if o and matches(o,target) and visible(o,required) then return true,'matched' end
     Wait(150)
     if not alive() then return end
-    local result,method=transact(p,target,alive,evidence,false)
+    local result,method=transact(p,target,alive,required,false)
     return result~=nil,method
 end
 function A.clear()
@@ -530,7 +494,7 @@ local function outputs(o)
 end
 function A.begin(p,preset,data,o)
     if not o then A.clear() return end
-    local defaults={v=2,items={},model=o.model}
+    local defaults={v=2,items={},model=o.model,refs=o.refs}
     local used={}
     for _,id in pairs(data.wear or {}) do used[id]=true end
     for _,r in ipairs(o.items) do if not used[r.h] then defaults.items[#defaults.items+1]=r end end
@@ -545,21 +509,49 @@ function A.edit(p,preset,data)
     if data.reset then target=A.validate(s.initial,preset.model,data.wear,data.styles) end
     if not target then target,why,wear=build(p,preset,data,s.defaults,s.last,alive,true) end
     local o
-    if target and alive() then local method
-        o,method,why=transact(p,target,alive,s.evidence,true)
+    if target and alive() then
+        o,why=apply(p,s.last,target,alive,s.evidence)
     end
     if not o then
         local back=alive() and frame(p,preset.model)
         local safe=back and matches(back,s.last) and visible(back,s.evidence)
-        if not safe and alive() then safe=transact(p,s.last,alive,s.evidence,true) end
+        if not safe and alive() then
+            local issue=A.issue
+            safe=transact(p,s.last,alive,s.evidence,true)
+            A.issue=issue
+        end
         if not safe and editor==s then editor=nil end
-        return false,why or 'Unable to apply the complete outfit.',not not safe
+        return false,why or (safe and 'That combination was declined. Previous look restored.' or 'Choose the model again to reset the preview.'),not not safe
     end
     if wear then
         for k in pairs(data.wear) do data.wear[k]=nil end
         for k,h in pairs(wear) do data.wear[k]=h end
     end
     s.last,s.evidence=o,A.stageComponents(o)
+    s.changed=GetGameTimer()
+    -- Delayed masking samples are cancelled by any subsequent edit or save.
+    if CreateThread then
+        CreateThread(function()
+            for _,delay in ipairs({750,1750}) do
+                Wait(delay)
+                if not alive() then return end
+                local now=frame(p,preset.model)
+                if not alive() then return end
+                if not now or not matches(now,o) or not visible(now,s.evidence) then
+                    if not alive() then return end
+                    A.report('editor',preset,data)
+                    if not transact(p,o,alive,s.evidence,true) and alive() then
+                        A.report('editor',preset,data,'restore')
+                    end
+                    return
+                end
+            end
+            local shirt=map(o)['1B3E549C']
+            if alive() and shirt and shirt.h=='F767B83D' and TriggerServerEvent then
+                TriggerServerEvent('bm_appearance:wearSample',shirt.v,#o.items,o.refs~=nil)
+            end
+        end)
+    end
     return true,nil,nil,nil,outputs(o)
 end
 function A.forSave(p,m,data)
@@ -567,6 +559,10 @@ function A.forSave(p,m,data)
     local s=editor
     if s and (s.ped~=p or s.last.model~=m) then return end
     local alive=job(p,m,function()return s==editor end)
+    if s and s.changed and GetPlayerOutfitComponents then
+        local remaining=s.changed+750-GetGameTimer()
+        if remaining>0 then Wait(remaining) end
+    end
     local o=settle(p,m,alive,1800,s and s.last,s and s.evidence)
     if not o and s and alive() then
         o=transact(p,s.last,alive,s.evidence,true)
@@ -574,6 +570,7 @@ function A.forSave(p,m,data)
     if o and alive() and A.hasSkin(o) and A.validate(o,m,data.wear,data.styles) then
         local seen=meshes(o) or {}
         for _,r in ipairs(o.items) do r.rendered=seen[tonumber(r.c,16)] or nil end
+        o.refs=s and s.last.refs or cached(o)
         remember(o)
         return o
     end
@@ -602,7 +599,7 @@ function A.equip(p,model,changes,valid,equal)
     end
     if not A.validate(plan,m) then return false,'invalid_set' end
     local evidence=A.stageComponents(source)
-    local ok=transact(p,plan,alive,evidence,true)
+    local ok=transact(p,plan,alive,evidence,false)
     if not alive() then return false,'character_changed' end
     if ok then return true end
     local restored=transact(p,source,alive,evidence,true)

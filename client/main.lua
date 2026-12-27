@@ -1699,7 +1699,7 @@ RegisterNUICallback('characterScene', function(data, reply)
                     destination,others=warm.arrange(data)
                     if switching then warm.populate(others) end
                     data.reposition=true
-                elseif previewSite~=destination then
+                elseif data.reposition or not previewSite or previewSite.wall then
                     clearCamera()
                     data.reposition=true
                 end
@@ -1861,7 +1861,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             print(('[bm_appearance] Character scene failed: %s'):format(success))
             reply({ok = false, error = 'VI:MP could not prepare the character scene.'})
         else
-            reply({ok = success == true, stopRetry=not success and not unchanged, warning=warning, unsupported=unsupported, hair=hairProfile, styles=styleProfile, layerConflict=conflict, appliedWear=success and action=='preview' and data.wear or nil, bodyControls=bodyControls, unchanged=unchanged, error = not success and problem or nil})
+            reply({ok = success == true, stopRetry=not success and not unchanged, editFailed=not success and not data.reposition and not warm.rosterView, warning=warning, unsupported=unsupported, hair=hairProfile, styles=styleProfile, layerConflict=conflict, appliedWear=success and action=='preview' and data.wear or nil, bodyControls=bodyControls, unchanged=unchanged, error = not success and problem or nil})
         end
     end)
 end)
@@ -1939,7 +1939,7 @@ function reader.checkSpawn()
                 if ready>=3 then
                     local ran,ok,result=pcall(BMOutfit.checkSpawn,ped,preset,look,valid,components)
                     if not valid() then return end
-                    if ran and ok and (result=='snapshot' or result=='rebuild') and bodyReady and look.body then shape(ped,look.body) end
+                    if ran and ok and (result=='snapshot' or result=='pieces') and bodyReady and look.body then shape(ped,look.body) end
                     if not ran or ok==false then BMOutfit.report('spawn',preset,look,not ran and 'exception' or nil)
                     end
                     return

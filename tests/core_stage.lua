@@ -87,27 +87,27 @@ assert(BMOutfit.staged.outfit and BMOutfit.staged.ticket==18)
 for i=5,#rows do rows[i]=nil end
 local stock=assert(BMOutfit.capture(42,preset.model))
 rows[1].hash=999
-function SetPlayerOutfit(ids,vs)
-    rebuilds=rebuilds+1
-    for i,h in ipairs(ids) do rows[i].hash=h end
+function SetPlayerOutfitPiece(h,v,off)
+    assert(not off and h==rows[1].category)
+    rows[1].hash=h
     return true
 end
 fastStage(stock,{},102)
-assert(rebuilds==1)
+assert(rebuilds==0 and rows[1].hash==rows[1].category)
 rows[1].hash=999
-function SetPlayerOutfit()rebuilds=rebuilds+1 return false end
+function SetPlayerOutfitPiece()return false end
 fastStage(stock,{},102,true)
 fastStage(stock,{},102,true)
 fastStage(stock,{},103,true)
-assert(rebuilds==4)
-function SetPlayerOutfit()rebuilds=rebuilds+1 return true end
+assert(rebuilds==0)
+function SetPlayerOutfitPiece()return true end
 fastStage(o,{},104,true)
-assert(rebuilds==6 and BMOutfit.staged==nil)
+assert(rebuilds==0 and BMOutfit.staged==nil)
 fastStage({v=2,model=preset.model,items={{h='bad'}}},{},105,true)
-assert(rebuilds==6)
+assert(rebuilds==0)
 rows[1].hash=rows[1].category
 fastStage(stock,{},104)
-assert(rebuilds==6 and BMOutfit.staged.ticket==18)
+assert(rebuilds==0 and BMOutfit.staged.ticket==18)
 -- Check capture on the real NUI save request, with no DB or network.
 local sent
 function TriggerServerEvent(name,id,data)sent=data end

@@ -177,8 +177,6 @@ const BM=(()=>{
     function wearOptions(item){
         if(item?.group!=='Shirts'||item.slot!=='Shirts')return [];
         if(shop()&&!shop().shirtStyles?.[item.id])return [];
-        // Generic default exposes a gap on the black and gold Cuban shirt.
-        if(item.id==='F767B83D')return ['D0E9DCBF','F656C40F'];
         const family=item.label.split(' · ')[0];
         if(item.sex===1&&shirtFamilies.has(family))return ['44E21C90','D0E9DCBF','F656C40F'];
         if(!shop()&&item.sex===2&&family==='Cuban Shirt')return ['44E21C90','D0E9DCBF','312B3086'];

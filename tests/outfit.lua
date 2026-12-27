@@ -306,7 +306,6 @@ end
 -- The right shirt alone is insufficient. Simulate both an absent torso
 -- in the outfit and a hidden component despite an intact outfit read.
 do
-    local bulk=SetPlayerOutfit
     preset.group='Women'
     slot[70],slot[71]=0x1B3E549C,0x1B3E549C
     F.catalogue[70],F.catalogue[71]={slot='Shirts'},{slot='Shirts'}
@@ -314,25 +313,22 @@ do
         rows={}
         for i=1,4 do add(i) end
         add(70)
-        local attempts=0
         local single=SetPlayerOutfitPiece
-        SetPlayerOutfitPiece=nil
-        F.begin(42,preset,{wear={Shirts='00000046'}},assert(F.capture(42,preset.model)))
         GetPlayerOutfitComponents=function()
-            local seen={{category=slot[1],hash=1},F.slots(rows)[slot[71]]}
-            if mode~='component' or F.slots(rows)[slot[71]].hash~=71 then
-                seen[3]={category=slot[3],hash=3}
+            local seen={}
+            for _,p in ipairs(rows) do
+                if mode~='component' or p.hash~=3 or F.slots(rows)[slot[71]].hash~=71 then seen[#seen+1]=p end
             end
             return seen
         end
-        SetPlayerOutfit=function(ids,vs)
-            assert(bulk(ids,vs))
-            if F.slots(rows)[slot[71]].hash==71 then
-                attempts=attempts+1
+        F.begin(42,preset,{wear={Shirts='00000046'}},assert(F.capture(42,preset.model)))
+        SetPlayerOutfitPiece=function(h,v,off)
+            if h==3 and mode~='transient' and F.slots(rows)[slot[71]].hash==71 then return false end
+            single(h,v,off)
+            if h==71 and mode~='component' then
                 for i,p in ipairs(rows) do
                     if p.hash==3 then
-                        if mode=='replacement' then p.hash=1001
-                        elseif mode=='missing' or (mode=='transient' and attempts==1) then table.remove(rows,i) end
+                        if mode=='replacement' then p.hash=1001 else table.remove(rows,i) end
                         break
                     end
                 end
@@ -340,11 +336,10 @@ do
             return true
         end
         local ok=change({Shirts='00000047'})
-        assert(ok==(mode=='transient') and attempts==2,mode)
+        assert(ok==(mode=='transient'),mode)
         assert(F.slots(rows)[slot[3]].hash==3)
         assert(F.slots(rows)[slot[71]].hash==(ok and 71 or 70))
         GetPlayerOutfitComponents=nil
-        SetPlayerOutfit=bulk
         SetPlayerOutfitPiece=single
     end
     print('Missing, changed and component-only torso loss retried or rolled back')
@@ -395,13 +390,14 @@ do
         add(80)
         F.begin(42,preset,{},assert(F.capture(42,preset.model)))
         local n=whole
-        SetPlayerOutfitPiece=function(...)
-            local accepted=single(...)
+        SetPlayerOutfitPiece=function(h,...)
+            local accepted=single(h,...)
+            if h~=81 then return accepted end
             if lose=='hair' then table.remove(rows,5) elseif lose=='head' then table.remove(rows,1) end
             return accepted
         end
         assert(change({Tank='00000051'}))
-        assert(whole==n+(lose=='none' and 0 or 1))
+        assert(whole==n)
         local live=F.slots(rows)
         assert(live[slot[1]].hash==1 and live[slot[80]].hash==80 and live[slot[81]].hash==81)
     end

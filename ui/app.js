@@ -1196,6 +1196,11 @@ async function changeLook(id,next,track=true,nextBody=body,requested=null,restor
         renderStudio();
         return false;
     }
+    if(!previewed&&result?.editFailed&&previous.id===id){
+        wear=previous.wear;
+        renderStudio();
+        return false;
+    }
     if(!previewed){
         const why=$('previewStatus').textContent;
         if(valid){
