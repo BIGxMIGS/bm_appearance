@@ -98,7 +98,7 @@ The sections below include historical bindings and links to earlier versions. Re
 
 ## Camera and lighting
 
-The creator uses existing scene lighting and leaves the world clock unchanged.
+The creator draws one fixed DrawLightWithRange fill every preview tick, including garment streaming. It follows the stable preview anchor and stays off on the wall and during flight. Adjust studioFill in config.lua or set it to zero. World time is unchanged.
 
 The preview monitors `IsCamRendering(camera)` (0x3AC92C60BBEA0759) when available and updates its anchor when the ped moves or turns. Thumbnails use local sheets.
 

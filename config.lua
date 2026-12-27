@@ -1,5 +1,6 @@
 -- BM Appearance | restart the resource after editing.
 BMConfig = {
+    studioFill = 1.0, -- fixed preview lamp strength, 0 disables it
     fastLoad = true, -- enable saved appearance snapshots in creator mode
     serverLogo = false, -- e.g. 'city.png' inside bm_appearance/logo (png, jpg, jpeg or webp). Restart this resource after changes.
     serverName = 'BM Appearance',

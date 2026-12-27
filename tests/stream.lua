@@ -77,3 +77,27 @@ end
 local inferred=assert(A.forSave(8,'100',{wear={}}))
 assert(A.contains(inferred,saved))
 print('Uncategorised head matched through components without losing its variant')
+
+-- A fresh login can report the correct outfit and still omit a mesh.
+A.reader.live=live
+local missing
+function GetPlayerOutfitComponents()
+    local list={}
+    for _,r in ipairs(rows) do if r.category~=missing then list[#list+1]=r end end
+    return list
+end
+local repairs=0
+function SetPlayerOutfitPiece(h,v,off)
+    assert(h==missing and v==7 and not off)
+    missing=nil
+    repairs=repairs+1
+    return true
+end
+function SetPlayerOutfit()error('unexpected bulk write')end
+for slot in pairs(A.body) do
+    missing=tonumber(slot,16)
+    local ok,method=A.checkSpawn(8,preset,data)
+    assert(ok and method=='body' and not missing)
+end
+assert(repairs==4)
+print('All four hidden anatomical components restored individually on spawn')

@@ -170,25 +170,33 @@ const BM=(()=>{
         if(selected)colourChoice.set(key,selected.id);
         return selected||items.find(i=>i.id===colourChoice.get(key))||items[0];
     }
+    // Match the supported catalogue families. A retail offer still owns
+    // the list of available shop pieces.
+    const shirtFamilies=new Set(['Cuban Shirt','Japan Graphic Shirt','Hawaiian Shirt',
+        'Rib Knit Buttoned Shirt','Ferruccio Tucci Cuban Shirt']);
+    function wearOptions(item){
+        if(item?.group!=='Shirts'||item.slot!=='Shirts')return [];
+        if(shop()&&!shop().shirtStyles?.[item.id])return [];
+        const family=item.label.split(' · ')[0];
+        if(item.sex===1&&shirtFamilies.has(family))return ['44E21C90','D0E9DCBF','F656C40F'];
+        if(!shop()&&item.sex===2&&family==='Cuban Shirt')return ['44E21C90','D0E9DCBF','312B3086'];
+        if(!shop()&&item.sex===1&&['Slim Fit Long Sleeve Shirt','Worn Checked Shirt'].includes(family))
+            return ['44E21C90','CB0C56D7'];
+        return [];
+    }
     function wearStyle(item){
         const line=$('wearStyleLine');
-        line.hidden=!retailOpen()||shop().ink;
+        const variants=wearOptions(item);
+        line.hidden=!variants.length||locked();
         if(line.hidden)return;
-        const supported=item&&shop()?.shirtStyles?.[item.id]&&item.group==='Shirts';
+
         const out=$('wearStyleIndex');
-        for(const id of ['wearPrev','wearNext']){
-            $(id).disabled=true;
-            $(id).onclick=null;
-        }
-        out.textContent=item?'N/A':'—';
-        line.title=item?'No alternate wear styles available for this piece.':'Try on a piece first.';
-        if(!supported)return;
         const key='s1B3E549C'+item.id;
         const current=nativeStyles?.[key]||'44E21C90';
-        const variants=['44E21C90','D0E9DCBF','F656C40F'];
+
         const pos=variants.indexOf(current==='00000000'?'44E21C90':current);
         line.title='Change how this shirt is worn. The texture stays the same.';
-        out.textContent=pos<0?'Custom':['Default','Style 1','Style 2'][pos];
+        out.textContent=pos<0?'Custom':(pos+1)+' / '+variants.length;
         for(const [name,delta] of [['wearPrev',-1],['wearNext',1]]){
             const button=$(name);
             button.disabled=!!comparison||!previewed;
@@ -209,8 +217,8 @@ const BM=(()=>{
     function bar(){
         const r=shop(), selling=retailOpen(), toolsButton=$('bmTools');
         $('bmOrbitRow').hidden=!selling;
-        toolsButton.hidden=!!selling;
-        toolsButton.textContent=r?(r.room?'Wardrobe':'Shop'):(restoreDraft?'Recover':'Studio');
+        toolsButton.hidden=!!selling||(!r&&!restoreDraft);
+        toolsButton.textContent=r?(r.room?'Wardrobe':'Shop'):'Recover';
         $('sections').querySelectorAll('.bmCartLink,.bmDivider').forEach(el=>el.remove());
         $('saveCharacter').title='';
         if(!r)return;
@@ -347,6 +355,15 @@ const BM=(()=>{
         }
 
     }
+    const badge=document.querySelector('#editor .monogram');
+    if(badge){
+        badge.style.cursor='pointer';
+        badge.title='Appearance history and tools';
+        badge.tabIndex=0;
+        badge.setAttribute('role','button');
+        badge.onclick=()=>{if(!busy&&!shop())tools()};
+        badge.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();badge.click()}};
+    }
     $('bmTools').onclick=()=>{if(!busy)tools()};
     async function focus(i){
         const z=i.group==='Tattoos'?tattooArea(i.id):'';
@@ -370,7 +387,7 @@ const BM=(()=>{
         }
         return true;
     }
-    return {finish,inArea,areaButtons,appliedTattoos,warning,cardButton,representative,wearStyle,bar,caption,show,tab,initial,focus,compatible,reset,clear,draft,
+    return {finish,inArea,areaButtons,appliedTattoos,warning,cardButton,representative,wearOptions,wearStyle,bar,caption,show,tab,initial,focus,compatible,reset,clear,draft,
         offerDraft(){if(restoreDraft&&!locked())outfitStatus('Draft available · choose Recover')},
         visible:n=>bodyControls?.[n-1]!==false&&!values(caps.hidden?.[model(targetPreset)?.group]).includes(n),
         async init(){try{caps=await post('bmCapabilities',{})}catch{caps={}}}

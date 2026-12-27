@@ -98,7 +98,12 @@ function shop.offer(src,character,catalogue,personal)
     local offer={room=room,title=personal and 'Personal wardrobe' or site.name,
         sets=state.sets,owned=state.owned,balance=state.balance,prices={},shirtStyles={},
         salon=not room and site.stock=='salon',ink=not room and site.stock=='ink'}
-    if room then return offer,site,point end
+    if room then
+        for id,item in pairs(catalogue) do
+            if item.group=='Shirts' and item.sex==1 and sleeves[item.label:match('^(.-) · ')] then offer.shirtStyles[id]=true end
+        end
+        return offer,site,point
+    end
     local goods=config.stockOverrides[site.id] or shop.data.stock[site.stock] or {}
     for _,id in ipairs(goods) do
         local item=catalogue[id]

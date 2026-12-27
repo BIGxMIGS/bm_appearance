@@ -237,12 +237,24 @@ local function release()
 end
 
 local framePreview
+-- One fixed, camera-side fill. Do not tie its lifetime to wardrobe jobs,
+-- camera interpolation, animation bones or the slower scene refresh.
+function warm.studioLight()
+    if not anchor or not viewForward or warm.rosterView or warm.flying
+        or (previewSite and previewSite.wall) or not camera or not opened then return end
+    local power=math.min(3,tonumber(BMConfig.studioFill) or 1)
+    if power<=0 or type(DrawLightWithRange)~='function' then return end
+    local x,y=viewForward.x,viewForward.y
+    local pos=vector3(anchor.x+1.45*x-.25*y,anchor.y+1.45*y+.25*x,anchor.z+.63)
+    DrawLightWithRange(pos,255,245,235,4.5,1.65*power)
+end
 local function entryLoop()
     while inEntry do
         local ped = PlayerPedId()
         if opened and ped ~= 0 and DoesEntityExist(ped) then hold(ped) end
         if warm.loadingRoster then pcall(warm.mask,ped) end
         if opened and camera and not warm.flying then
+            pcall(warm.studioLight)
             -- VI:MP freeroam can drop script rendering without deactivating the handle.
             -- Keep the same transform during outfit loads and renew only while open.
             RenderScriptCams(true,false,0,true,false,0)
@@ -261,7 +273,7 @@ local function entryLoop()
     end
 end
 CreateThread(entryLoop)
--- Use the scene lighting throughout the preview, including camera resets.
+
 local function leaveVehicle(ped)
     if not IsPedInAnyVehicle(ped, false, false, false) then return true end
     FreezeEntityPosition(ped, false)

@@ -214,6 +214,18 @@ local function repair(p,target,alive,prior,attempted,required)
         end
     end
 end
+-- Some garments suppress a mesh after the first successful item read.
+-- Put the original anatomy back last, without removing the garment first.
+local function recoverBody(p,target,alive,required)
+    if not SetPlayerOutfitPiece or not alive() then return end
+    local body={}
+    for _,r in ipairs(target.items) do
+        if A.body[r.c] then body[r.c]=r end
+    end
+    local written={}
+    repair(p,target,alive,body,written,required)
+    if next(written) then return settle(p,target.model,alive,1050,target,required) end
+end
 -- Never remove a body piece. Make additions before retiring displaced garments.
 local function transact(p,target,alive,evidence,preview)
     local m=target.model
@@ -235,6 +247,8 @@ local function transact(p,target,alive,evidence,preview)
             local stable=settle(p,m,alive,480,target,required)
             if stable then return stable,'matched' end
         end
+        local recovered=recoverBody(p,target,alive,required)
+        if recovered then return recovered,'body' end
         if submit(alive,RebuildPlayerOutfit) then
             local rebuilt=settle(p,m,alive,2000,target,required)
             if rebuilt then return rebuilt,'rebuild' end
@@ -279,14 +293,17 @@ local function transact(p,target,alive,evidence,preview)
             if changed and not major then
                 local result=settle(p,m,alive,1400,target,required)
                 if result then return result,'pieces' end
+                local recovered=recoverBody(p,target,alive,required)
+                if recovered then return recovered,'body' end
             end
         end
     end
     if not complete(target,alive) then return end
     -- VI:MP queues off-catalog heads and eyes after its initial bulk build.
     local result=settle(p,m,alive,3600,target,required)
+    if not result then result=recoverBody(p,target,alive,required) end
     if not result and submit(alive,RebuildPlayerOutfit) then
-        result=settle(p,m,alive,2200,target,required)
+        result=settle(p,m,alive,2200,target,required) or recoverBody(p,target,alive,required)
     end
     if not result and preview and not RebuildPlayerOutfit and complete(target,alive) then
         result=settle(p,m,alive,3100,target,required)

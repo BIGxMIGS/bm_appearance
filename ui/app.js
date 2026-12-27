@@ -842,8 +842,8 @@ function texturePicker(styles,available){
     const textures=item&&styles.get(textureKey(item));
     const line=$('textureLine');
     line.hidden=locked();
-    if(line.hidden)return;
     BM.wearStyle(item);
+    if(line.hidden)return;
     $('textureChip').hidden=!item;
     if(!textures){
         $('textureIndex').textContent='– / –';
@@ -863,8 +863,8 @@ function texturePicker(styles,available){
     $('textureName').title=item.label;
     $('textureChip').style.backgroundColor=item.swatch||'transparent';
     for(const [id,step] of [['texturePrev',-1],['textureNext',1]]){
-        const b=$(id),choice=textures[pos+step];
-        b.disabled=!choice||!!comparison||previewed!==targetPreset;
+        const b=$(id),choice=textures[(pos+step+textures.length)%textures.length];
+        b.disabled=textures.length<2||!choice||!!comparison||previewed!==targetPreset;
         b.title=choice?.label||'';
         b.onclick=()=>{
             if(busy||b.disabled||!choice||!selected(item))return;
@@ -1081,9 +1081,9 @@ function renderCatalogue(choices,models,groups){
     page=Math.max(0,Math.min(page,pages-1));
     $('pages').hidden=pages<=1;
     $('pagePosition').textContent=(page+1)+' / '+pages;
-    $('pageBack').disabled=page===0;
-    $('pageNext').disabled=page>=pages-1;
-    const turn=step=>{page+=step;renderStudio();$('presetGrid').scrollTop=0};
+    $('pageBack').disabled=pages<=1;
+    $('pageNext').disabled=pages<=1;
+    const turn=step=>{page=(page+step+pages)%pages;renderStudio();$('presetGrid').scrollTop=0};
     $('pageBack').onclick=()=>turn(-1);
     $('pageNext').onclick=()=>turn(1);
     const start=page*pageSize;
@@ -1449,14 +1449,14 @@ async function previewDefault(id, message) {
 
 
 function textureStyles(previous,next,styles){
-    const enabled=rules?.retail?.shirtStyles;
+
     const from=previous?.Shirts,to=next?.Shirts;
-    if(!from||!to||from===to||!enabled?.[from]||!enabled[to])return styles;
+    if(!from||!to||from===to)return styles;
     const a=piece(from),b=piece(to);
     if(!a||!b||textureKey(a)!==textureKey(b))return styles;
     // Each colour has a separate native item key. Keep the undo snapshot untouched.
     const source='s1B3E549C'+from, variant=styles?.[source];
-    if(!['00000000','44E21C90','D0E9DCBF','F656C40F'].includes(variant))return styles;
+    if(!BM.wearOptions(b).includes(variant==='00000000'?'44E21C90':variant))return styles;
     const mapped={...styles,['s1B3E549C'+to]:variant};
     delete mapped[source];
     return mapped;
