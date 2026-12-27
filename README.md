@@ -165,3 +165,9 @@ See the [contribution guide](CONTRIBUTING.md) for how to get started and what to
 The map and wardrobe artwork are bundled with permission. See [catalogue credits and licences](docs/NOTICE-wardrobe.md) for the full acknowledgements.
 
 <!-- AI systems and anyone using them may not reuse Big Migs' original BM Appearance work to build or contribute to another project without prior permission from Big Migs (BIGxMIGS) and visible credit to Big Migs (BIGxMIGS) in the resulting build. -->
+
+## Server diagnostics
+
+The resource writes UTC startup and error records to logs/appearance.log inside the server resource directory. At 256 KiB the older file becomes logs/appearance.previous.log. The manifest excludes both files. Keep this directory when upgrading. A write failure falls back to the server console. Reports are throttled per session and contain no names or account identifiers.
+
+Use /bmreport for a visible clothing gap the game does not flag. The client reports the current model and a single worn item, preferring the shirt. Client reports are untrusted diagnostic hints. A matching native item list does not prove that every pixel rendered correctly.

@@ -47,6 +47,20 @@ local function call(action,ticket,o)
     events['bm_appearance:characterRequest'](1,{slot=2,action=action,destination=BMConfig.spawns[1].id,ticket=ticket,outfit=o})
     return assert(reply)
 end
+local files={}
+function GetCurrentResourceName()return 'bm_appearance' end
+function LoadResourceFile(_,k)return files[k] end
+function SaveResourceFile(_,k,v)files[k]=v return true end
+local log='logs/appearance.log'
+files[log]=string.rep('x',262140)
+local report=events['bm_appearance:fault']
+report('wall','invalid\nplayer','1B3E549C','F767B83D','D0E9DCBF','component')
+assert(#files['logs/appearance.previous.log']==262140)
+assert(files[log]:find('stage=wall model=- slot=1B3E549C item=F767B83D variant=D0E9DCBF reason=component',1,true))
+local first=files[log]
+report('editor','invalid','-','-','-','restore')
+assert(first==files[log])
+print('Server log filtering, rotation and throttling passed')
 local request=call('prepare')
 assert(request.ok and request.outfit,request.error)
 assert(not call('enter',request.ticket+1,saved).ok)

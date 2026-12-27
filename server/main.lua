@@ -167,6 +167,37 @@ query([[CREATE TABLE IF NOT EXISTS creator_characters(
  UNIQUE(account,slot))]])
 end
 local sessions,serial={},0
+-- Never accept free text, file names or player identifiers from a client.
+local function fault(session,stage,model,category,item,variant,reason)
+    if not session then return end
+    local now=os.time()
+    if session.nextReport and now<session.nextReport then return end
+    session.nextReport=now+2
+    local function code(v,n)
+        return type(v)=='string' and #v==n and v:match('^%x+$') and v:upper() or '-'
+    end
+    local row=('%s stage=%s model=%s slot=%s item=%s variant=%s reason=%s'):format(
+        os.date('!%Y-%m-%dT%H:%M:%SZ',now),stage,code(model,16),code(category,8),code(item,8),code(variant,8),reason)
+    local ok,written=pcall(function()
+        local resource=GetCurrentResourceName()
+        local path='logs/appearance.log'
+        local data=LoadResourceFile(resource,path) or ''
+        if #data+#row+1>262144 then
+            if not SaveResourceFile(resource,'logs/appearance.previous.log',data,-1) then return false end
+            data=''
+        end
+        return SaveResourceFile(resource,path,data..row..'\n',-1)
+    end)
+    if not ok or not written then print('[BM4] '..row) end
+end
+if SaveResourceFile and LoadResourceFile then
+    fault({},'resource',nil,nil,nil,nil,'started')
+end
+RegisterNetEvent('bm_appearance:fault',function(stage,model,category,item,variant,reason)
+    if not ({visual=true,wall=true,editor=true,stage=true,save=true,spawn=true})[stage] then return end
+    if not ({reported=true,missing=true,variant=true,component=true,reader=true,scene=true,restore=true,invalid=true,exception=true})[reason] then return end
+    fault(sessions[tonumber(source)],stage,model,category,item,variant,reason)
+end)
 local function join(id)
     local src=tonumber(id)
     if not src or sessions[src] then return end
@@ -720,6 +751,9 @@ RegisterNetEvent('bm_appearance:characterRequest',function(request,payload)
     local ran,response=pcall(handle,session,payload)
     session.working=nil
     if sessions[id]==session then
+        if not ran or (type(response)=='table' and response.ok==false) then
+            fault(session,'server',nil,nil,nil,nil,ran and 'refused' or 'exception')
+        end
         respond(ran and response or fail('Character storage unavailable. Reload your slots.'))
     end
 end)

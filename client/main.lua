@@ -1459,6 +1459,19 @@ function reader.sceneLook(p,preset,data,loading,same)
     end
     BMOutfit.clear()
     local ok,why,live=reader.loadLook(p,preset,data,owns)
+    if not ok and data.action=='preview' and data.reposition and owns() then
+        BMOutfit.report(loading and 'wall' or 'editor',preset,data)
+        if loading then
+            return true,'Saved clothing unavailable. Preview only.'
+        end
+        -- Let the player recover from a bad save without committing a fallback.
+        live=BMOutfit.capture(p,preset.model,owns)
+        if live and owns() then
+            data.wear={}
+            local hair,styles=BMOutfit.begin(p,preset,data,live)
+            return true,'Showing the current outfit. Finish replaces your saved look.',nil,nil,hair,styles
+        end
+    end
     if not ok or not owns() then return false,why or 'Selection changed.' end
     if loading then data.loadedAppearance=live end
     if data.action=='stage' then
@@ -1655,6 +1668,7 @@ RegisterNUICallback('characterScene', function(data, reply)
     if action == 'stage' and type(data.ticket) ~= 'number' then return reply({ok = false}) end
     warm.rosterView=action=='preview' and data.roster==true and not pedMenu
     staging = true
+    BMOutfit.issue=nil
     placement = nil
     CreateThread(function()
         local sceneStarted=GetGameTimer()
@@ -1782,7 +1796,7 @@ RegisterNUICallback('characterScene', function(data, reply)
                     Wait(0)
                 end
             end
-            if data.loadedAppearance and (action=='stage' or warm.rosterView) then
+            if data.loadedAppearance and action=='stage' then
                 local target=data.loadedAppearance
                 local ready=BMOutfit.checkSpawn(ped,preset,{outfit=target,wear=data.wear},
                     function() return staging and opened and inEntry end,BMOutfit.stageComponents(target))
@@ -1817,7 +1831,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             return true
         end)
         if warm.loadingRoster then
-            if ran and success then warm.reveal() else warm.loadingRoster=nil end
+            warm.reveal()
             ClearFocus()
         end
 
@@ -1840,6 +1854,9 @@ RegisterNUICallback('characterScene', function(data, reply)
         end
         if warm.flying and not (ran and success) then clearCamera() end
         staging = false
+        if not ran or not success then
+            BMOutfit.report(warm.rosterView and 'wall' or action=='stage' and 'stage' or 'editor',preset,data,not ran and 'exception' or nil)
+        end
         if not ran then
             print(('[bm_appearance] Character scene failed: %s'):format(success))
             reply({ok = false, error = 'VI:MP could not prepare the character scene.'})
@@ -1875,6 +1892,7 @@ RegisterNUICallback('characterRequest', function(data, reply)
             if not pending or pending.id~=request then return end
             if (not ok or not o) and BMConfig.fastLoad==true then
                 pending=nil
+                if preset then BMOutfit.report('save',preset,data,ok and 'invalid' or 'exception') end
                 return reply({ok=false,error='Outfit, body or skin tone incomplete. Wait for the model to load or reset the preview, then save again.'})
             end
             if ok then data.outfit=o end
@@ -1922,7 +1940,7 @@ function reader.checkSpawn()
                     local ran,ok,result=pcall(BMOutfit.checkSpawn,ped,preset,look,valid,components)
                     if not valid() then return end
                     if ran and ok and (result=='snapshot' or result=='rebuild') and bodyReady and look.body then shape(ped,look.body) end
-                    if not ran or ok==false then print('[BM4] Post-spawn outfit verification failed')
+                    if not ran or ok==false then BMOutfit.report('spawn',preset,look,not ran and 'exception' or nil)
                     end
                     return
                 end
@@ -2090,6 +2108,19 @@ BMConfig.installInventory({
 function BMStores.canBrowse() return activeTicket and not inEntry and not staging and not pedMenu and not restoring and not BMStores.bagBusy end
 if BMStores.startTravel then
 -- Manual retry on the current model only. No character switch, save or inventory transfer.
+RegisterCommand('bmreport',function()
+    local ped=PlayerPedId()
+    local model=('%016X'):format(GetEntityModel(ped))
+    local parts=reader.outfit() or {}
+    local item,variant,slot='-','-','-'
+    for _,part in ipairs(parts) do
+        local category=('%08X'):format(wornSlot(part))
+        if category=='1B3E549C' or (item=='-' and BMConfig.removable[category]) then
+            slot,item,variant=category,('%08X'):format(part.hash),('%08X'):format(part.variant or 0)
+        end
+    end
+    TriggerServerEvent('bm_appearance:fault','visual',model,slot,item,variant,'reported')
+end,false)
 RegisterCommand('bmrefit',function()
     if not BMStores.canBrowse() or pedMenu or pending or not currentLook or not reader.hasNpc(currentLook.wear) then return end
     local look,ped,ticket=currentLook,PlayerPedId(),activeTicket

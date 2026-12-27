@@ -101,3 +101,14 @@ for slot in pairs(A.body) do
 end
 assert(repairs==4)
 print('All four hidden anatomical components restored individually on spawn')
+local replaced=0
+function SetPlayerOutfitItem(h,v)
+    assert(h==0xB7174333 and v==7)
+    replaced=replaced+1
+    rows[6].variant=v
+    return true
+end
+rows[6].variant=3
+assert(A.replay(8,preset,data))
+assert(replaced==1 and rows[6].variant==7)
+print('Occupied-slot replacement selected for a single variation change')

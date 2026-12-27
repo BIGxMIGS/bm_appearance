@@ -36,7 +36,7 @@ local function frame(p,m,partial)
         Wait(115)
         rows,index=A.reader.live(p,tonumber(m),true)
     end
-    if not rows or not index then return end
+    if not rows or not index then A.issue={reason="reader"} return end
     local lookup={}
     for c,x in pairs(index) do
         if not x or c==0 or lookup[x.hash] then return end
@@ -92,26 +92,48 @@ local function meshes(o)
     return found
 end
 function A.stageComponents(o)
-    if o then return meshes(o) end
+    if not o then return end
+    local required={}
+    for c in pairs(meshes(o) or {}) do
+        if A.body[hex(c)] then required[c]=true end
+    end
+    return required
 end
 local function visible(o,required)
     local seen=meshes(o)
     if not seen then return not GetPlayerOutfitComponents and (not required or not next(required)) end
-    if not seen[0x378AD10C] then return false end
-    for _,r in ipairs(o.items) do
-        if BMConfig.removable[r.c] and not seen[tonumber(r.c,16)] then return false end
+    local function absent(c)
+        local r=map(o)[hex(c)]
+        A.issue={reason='component',c=hex(c),h=r and r.h,v=r and r.v}
+        return false
     end
-    for c in pairs(required or {}) do if not seen[c] then return false end end
+    if not seen[0x378AD10C] then return absent(0x378AD10C) end
+    for _,r in ipairs(o.items) do
+        if BMConfig.removable[r.c] and not seen[tonumber(r.c,16)] then return absent(tonumber(r.c,16)) end
+    end
+    for c in pairs(required or {}) do if not seen[c] then return absent(c) end end
     return true
 end
 local function identical(a,b)
     if not a or not b or a.h~=b.h then return false end
     return a.v==b.v or (a.v=='00000000' or a.v=='44E21C90') and (b.v=='00000000' or b.v=='44E21C90')
 end
+function A.report(stage,preset,data,reason)
+    if not TriggerServerEvent then return end
+    local item=(data.wear or {}).Shirts
+    local variant=item and (data.styles or {})['s1B3E549C'..item]
+    local r=A.issue
+    pcall(TriggerServerEvent,'bm_appearance:fault',stage,(preset.model or ''):gsub('^0x',''),
+        r and r.c or (item and '1B3E549C' or '-'),r and r.h or item or '-',r and r.v or variant or '-',
+        reason or (r and r.reason) or 'restore')
+end
 local function matches(o,target)
     local found=map(o)
     for _,r in ipairs(target.items) do
-        if not identical(found[r.c],r) then return false end
+        if not identical(found[r.c],r) then
+            A.issue={c=r.c,h=r.h,v=r.v,reason=found[r.c] and 'variant' or 'missing'}
+            return false
+        end
         found[r.c]=nil
     end
     for c in pairs(found) do if BMConfig.removable[c] then return false end end
@@ -232,13 +254,12 @@ local function transact(p,target,alive,evidence,preview)
     local before=frame(p,m)
     local required={}
     local want=map(target)
-    for _,r in ipairs(target.items) do if r.rendered then required[tonumber(r.c,16)]=true end end
+    for _,r in ipairs(target.items) do if r.rendered and A.body[r.c] then required[tonumber(r.c,16)]=true end end
     for c in pairs(evidence or {}) do if want[hex(c)] then required[c]=true end end
     if before then
-        local prior=map(before)
         for c in pairs(meshes(before) or {}) do
             local k=hex(c)
-            if want[k] and (A.identitySlots[k] or identical(prior[k],want[k])) then required[c]=true end
+            if want[k] and A.body[k] then required[c]=true end
         end
     end
     if before and matches(before,target) then
@@ -266,6 +287,28 @@ local function transact(p,target,alive,evidence,preview)
         for c in pairs(A.identitySlots) do if want[c] and not identical(old[c],want[c]) then major=true end end
     end
     if before and matches(before,target) and visible(before,required) and alive() then return before,'matched' end
+    -- Native occupied-slot replacement captures body layers separately.
+    -- Never use it for removals, multiple slots or an identity change.
+    if not major and SetPlayerOutfitItem then
+        local delta
+        local eligible=#before.items==#target.items
+        for _,r in ipairs(target.items) do
+            if not identical(old[r.c],r) then
+                if delta or not old[r.c] or not BMConfig.removable[r.c] then eligible=false end
+                delta=r
+            end
+        end
+        if eligible and delta and alive() then
+            local ok,sent=pcall(SetPlayerOutfitItem,tonumber(delta.h,16),tonumber(delta.v,16))
+            if ok and sent then
+                local applied=settle(p,m,alive,2900,target,required)
+                if applied then return applied,'occupied' end
+                local recovered=recoverBody(p,target,alive,required)
+                if recovered then return recovered,'body' end
+                major=true
+            end
+        end
+    end
     if not major and SetPlayerOutfitPiece then
         local changed,attempted=false,{}
         for _,x in ipairs(target.items) do
@@ -470,7 +513,7 @@ function A.checkSpawn(p,preset,data,valid,evidence)
     local o=frame(p,preset.model)
     local required={}
     for c in pairs(evidence or {}) do required[c]=true end
-    for _,r in ipairs(target.items) do if r.rendered then required[tonumber(r.c,16)]=true end end
+    for _,r in ipairs(target.items) do if r.rendered and A.body[r.c] then required[tonumber(r.c,16)]=true end end
     if o and matches(o,target) and visible(o,required) then return true,'matched' end
     Wait(150)
     if not alive() then return end
@@ -491,7 +534,7 @@ function A.begin(p,preset,data,o)
     local used={}
     for _,id in pairs(data.wear or {}) do used[id]=true end
     for _,r in ipairs(o.items) do if not used[r.h] then defaults.items[#defaults.items+1]=r end end
-    editor={ped=p,defaults=defaults,initial=o,last=o,evidence=meshes(o)}
+    editor={ped=p,defaults=defaults,initial=o,last=o,evidence=A.stageComponents(o)}
     return outputs(o)
 end
 function A.edit(p,preset,data)
@@ -516,7 +559,7 @@ function A.edit(p,preset,data)
         for k in pairs(data.wear) do data.wear[k]=nil end
         for k,h in pairs(wear) do data.wear[k]=h end
     end
-    s.last,s.evidence=o,meshes(o)
+    s.last,s.evidence=o,A.stageComponents(o)
     return true,nil,nil,nil,outputs(o)
 end
 function A.forSave(p,m,data)
@@ -558,7 +601,7 @@ function A.equip(p,model,changes,valid,equal)
         if not x.remove then table.insert(plan.items,row(hex(slot),hex(x.hash),hex(x.variant))) end
     end
     if not A.validate(plan,m) then return false,'invalid_set' end
-    local evidence=meshes(source)
+    local evidence=A.stageComponents(source)
     local ok=transact(p,plan,alive,evidence,true)
     if not alive() then return false,'character_changed' end
     if ok then return true end

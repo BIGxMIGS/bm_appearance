@@ -14,6 +14,9 @@ const api=Function('state','with(state){'+src+';return {textureGroups,texturePic
 state.BM={...api,caption:i=>i.label};
 function render(){api.texturePicker(api.textureGroups(shirts),shirts)}
 (async()=>{
+    const gold=require('../shared/wardrobe.json').find(x=>x.id==='F767B83D');
+    assert.deepEqual(api.wearOptions(gold),['D0E9DCBF','F656C40F']);
+    assert.equal(api.textureStyles({}, {Shirts:gold.id},{}).s1B3E549CF767B83D,'D0E9DCBF');
     render();
     assert.equal($('wearStyleLine').hidden,false);
     $('wearPrev').onclick();await task;render();

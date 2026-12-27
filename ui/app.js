@@ -1451,6 +1451,7 @@ async function previewDefault(id, message) {
 function textureStyles(previous,next,styles){
 
     const from=previous?.Shirts,to=next?.Shirts;
+    if(to==='F767B83D'&&from!==to)return {...styles,['s1B3E549C'+to]:'D0E9DCBF'};
     if(!from||!to||from===to)return styles;
     const a=piece(from),b=piece(to);
     if(!a||!b||textureKey(a)!==textureKey(b))return styles;
