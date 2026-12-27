@@ -208,6 +208,14 @@ RegisterNetEvent('bm_appearance:wearSample',function(variant,count,base)
     session.nextWearSample=now+2
     print(('[BM wear] shirt=F767B83D variant=%s items=%d base=%s delayed=matched'):format(variant,count,tostring(base)))
 end)
+RegisterNetEvent('bm_appearance:wallRetry',function(reason)
+    local session=sessions[tonumber(source)]
+    if not session or not ({absent=true,failed=true,outfit=true,ready=true})[reason] then return end
+    local now=os.time()
+    if now<(session.nextRetryLog or 0) then return end
+    session.nextRetryLog=now+1
+    print('[BM wall] selector retry status='..reason)
+end)
 RegisterNetEvent('bm_appearance:wallSample',function(seat,status)
     local session=sessions[tonumber(source)]
     if not session or type(seat)~='number' or seat%1~=0 or seat<1 or seat>32 then return end

@@ -398,10 +398,6 @@ async function loadSlots(preferred, toSpawn = false) {
             if (toSpawn && rows.has(selected)) await openSpawn();
             else if (rows.size) await picker();
             else await openEditor(1);
-            // Allow the final preview or the empty-account editor to paint before releasing the join screen.
-            requestAnimationFrame(()=>requestAnimationFrame(()=>{
-                if (!$('app').hidden && $('loading').hidden) post('arrivalReady',{}).catch(()=>{});
-            }));
             return;
         }
         if (!result.loading) throw new Error(result.error || 'Could not load your character slots.');
@@ -1837,19 +1833,32 @@ function start() {
             $('app').hidden = true;
             return;
         }
-        configureInterface(ready.settings);
-        await BM.init();
-        underwearRemovable=ready.underwearRemovable!==false;
-        catalogue=values(ready.wardrobe);
-        savedPieces=ready.savedPieces || {};
-        fastLoad=ready.fastLoad===true;
-        wardrobeUnavailable=catalogue.length?'':(ready.wardrobeError || 'This client lacks individual clothing support.')+' Presets remain available and saved outfits are kept.';
-        bodyMode=ready.bodyMode;
-        bodyReady=ready.bodyReady===true;
-        presets = values(ready.presets);
+        // Keep layout measurable for camera alignment while the join screen fades.
+        const root=document.documentElement;
+        if(ready.joinCover)root.style.opacity='0';
+        try {
+            configureInterface(ready.settings);
+            await BM.init();
+            underwearRemovable=ready.underwearRemovable!==false;
+            catalogue=values(ready.wardrobe);
+            savedPieces=ready.savedPieces || {};
+            fastLoad=ready.fastLoad===true;
+            wardrobeUnavailable=catalogue.length?'':(ready.wardrobeError || 'This client lacks individual clothing support.')+' Presets remain available and saved outfits are kept.';
+            bodyMode=ready.bodyMode;
+            bodyReady=ready.bodyReady===true;
+            presets = values(ready.presets);
 
-        spawns = values(ready.spawns);
-        await loadSlots();
+            spawns = values(ready.spawns);
+            await loadSlots();
+        } finally {
+            try {
+                await Promise.race([post('arrivalReady',{}),new Promise(resolve=>setTimeout(resolve,3500))]);
+            } catch (_) {
+                // A stopped loading resource must never leave the selector invisible.
+            } finally {
+                if(ready.joinCover)root.style.removeProperty('opacity');
+            }
+        }
     });
 }
 function openPedMenu(data){

@@ -72,6 +72,22 @@ for id,r in pairs(warm.extras) do
     assert(seen[r.ped].refs=='base'..id and r.dressed and events[r.index]=='matched')
 end
 assert(warm.dressWall(1) and transfers==8)
+local function atSeat(id)
+    if id==1 then return warm.owner.site end
+    for _,r in pairs(warm.extras) do if r.ped==id then return r.site end end
+end
+GetEntityCoords=atSeat
+actors[1]=tonumber(BMConfig.presets[3].model)
+assert(not warm.wallProblem(request,BMConfig.presets[3]))
+request.outfit={}
+assert(warm.wallProblem(request,BMConfig.presets[3])=='outfit')
+request.loadedAppearance={}
+GetEntityCoords=function(id) if id==1 then return {x=0,y=0,z=0} end return atSeat(id) end
+assert(warm.wallProblem(request,BMConfig.presets[3])=='absent')
+GetEntityCoords=atSeat
+warm.visibilityWarning=function(p) return p==warm.extras['2'].ped end
+assert(warm.wallProblem(request,BMConfig.presets[3])=='absent')
+warm.visibilityWarning=noop
 local bad=warm.extras['2']
 local partial=bad.ped
 bad.dressed=nil

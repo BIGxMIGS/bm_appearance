@@ -1106,7 +1106,7 @@ local function selectorReady()
     lastPed = ped
     if settled and collision and not loading and faded then
         stableAt = stableAt or now
-        if now - stableAt >= 1200 then
+        if now - stableAt >= 2700 then
 
             return true
         end
@@ -1371,6 +1371,22 @@ function warm.dressWall(owner)
     return active() and PlayerPedId()==owner
 end
 
+-- Only check freshly placed seats. A camera pan can legitimately leave other seats off screen.
+function warm.wallProblem(data,preset)
+    local function present(p,model,site)
+        if not site or warm.visibilityWarning(p) or GetEntityModel(p)~=tonumber(model) then return false end
+        local at=GetEntityCoords(p,false)
+        return at and math.abs(at.x-site.x)<1.5 and math.abs(at.y-site.y)<1.5 and math.abs(at.z-site.z)<2
+    end
+    if not warm.owner or not present(PlayerPedId(),preset.model,warm.owner.site) then return 'absent' end
+    for _,row in ipairs(data.lineup or {}) do
+        if row.key~=data.wallKey then
+            local r=warm.extras[row.key]
+            if not r or not present(r.ped,r.model,r.site) then return 'absent' end
+        end
+    end
+    if data.outfit and not data.loadedAppearance then return 'outfit' end
+end
 function warm.pan()
     local from,to,cam=warm.previous,appliedLens,camera
     warm.previous=nil
@@ -1497,7 +1513,7 @@ RegisterNUICallback('characterInterface', function(data, reply)
     brawl.capture(PlayerPedId())
     focus(true)
     bodyReady=probeBody()
-    reply({ok = true, settings={maxCharacters=BMConfig.maxCharacters,accent=BMConfig.accent,background=BMConfig.background,
+    reply({ok = true, joinCover=VimpIsLoadingScreenShown and VimpIsLoadingScreenShown() or false, settings={maxCharacters=BMConfig.maxCharacters,accent=BMConfig.accent,background=BMConfig.background,
         serverLogo=BMConfig.serverLogo,serverName=BMConfig.serverName,spawnSelector=BMConfig.spawnSelector,combinedSelector=BMConfig.combinedSelector,lastLocation=BMConfig.lastLocation,allowReEdit=BMConfig.allowReEdit,
         showDescription=BMConfig.showDescription,categories=BMConfig.categories}, bodyReady=bodyReady, bodyMode=bodyMode, underwearRemovable=BMConfig.underwearRemovable, fastLoad=BMOutfit and BMOutfit.enabled() and BMConfig.fastLoad==true and type(GetPlayerOutfitNow)=='function' and type(SetPlayerOutfit)=='function', wardrobe=wardrobe, savedPieces=BMConfig.npcPieces, wardrobeError=wardrobeError, presets = BMConfig.presets, spawns = BMConfig.spawns})
 end)
@@ -1683,8 +1699,15 @@ RegisterNetEvent('bm_appearance:pedMenu',function(ticket,id,row,rules)
 end)
 
 RegisterNUICallback('arrivalReady', function(_, reply)
-    reply({ok=opened})
     if opened then TriggerEvent('bm_appearance:interfaceReady') end
+    CreateThread(function()
+        -- Let the loading resource finish its own fade. A missing listener must never trap the UI.
+        for i=1,30 do
+            if not opened or not VimpIsLoadingScreenShown or not VimpIsLoadingScreenShown() then break end
+            Wait(100)
+        end
+        reply({ok=opened})
+    end)
 end)
 
 RegisterNUICallback('characterScene', function(data, reply)
@@ -1771,7 +1794,8 @@ RegisterNUICallback('characterScene', function(data, reply)
     CreateThread(function()
         local sceneStarted=GetGameTimer()
         local warning,bodyControls,hairProfile,styleProfile,unsupported
-        local ran, success, problem, unchanged, conflict = pcall(function()
+        local epoch=generation
+        local function prepare()
             local others
             -- A healthy lineup has a fixed owner and one local ped per remaining slot.
             local switching=warm.rosterView and warm.owner and data.wallKey and camera
@@ -1930,11 +1954,47 @@ RegisterNUICallback('characterScene', function(data, reply)
             if not warm.flying then clearCamera() end
             placement = {ticket = data.ticket, destination = destination, travelWarning=reader.hasNpc(data.wear) and warning}
             return true
-        end)
-        if warm.loan then warm.restoreControl() end
-        if warm.loadingRoster then
-            warm.reveal()
-            ClearFocus()
+        end
+        local function current()
+            return opened and inEntry and staging and generation==epoch and warm.rosterView and not pedMenu
+        end
+        local function attempt()
+            local ran,success,problem,unchanged,conflict=pcall(prepare)
+            if warm.loan then warm.restoreControl() end
+            local fresh=warm.loadingRoster
+            if fresh then warm.reveal() ClearFocus() end
+            local reason
+            if current() and data.wallKey and BMConfig.selector and not warm.loan then
+                if not ran or not success then reason='failed'
+                elseif fresh then
+                    Wait(550)
+                    if current() then
+                        pcall(warm.recoverPreview,PlayerPedId(),tonumber(preset.model),current)
+                        local checked,result=pcall(warm.wallProblem,data,preset)
+                        if checked then reason=result end
+                    end
+                end
+            end
+            return ran,success,problem,unchanged,conflict,reason
+        end
+        local ran,success,problem,unchanged,conflict,reason=attempt()
+        if reason and current() then
+            TriggerServerEvent('bm_appearance:wallRetry',reason)
+            -- Repeat the close and reopen sequence without opening an editor or changing slots.
+            clearCamera()
+            Wait(1250)
+            if current() then
+                warm.checkedInherited=nil
+                destination=BMConfig.selector
+                data.reposition,data.loadedAppearance=true,nil
+                warning,bodyControls,hairProfile,styleProfile,unsupported=nil,nil,nil,nil,nil
+                BMOutfit.issue=nil
+                ran,success,problem,unchanged,conflict,reason=attempt()
+                TriggerServerEvent('bm_appearance:wallRetry',reason or 'ready')
+                if reason=='absent' then success,problem=false,'Preview unavailable. Select the character to try again.' end
+            else
+                success,problem=false,'Selection changed.'
+            end
         end
 
         if ran and success and action=='preview' then
