@@ -1,4 +1,4 @@
-function BMStores.trace(...) if BMConfig.debug then print(...) end end
+
 local sequence = 0
 local pending, activeTicket
 local restoring, generation = false, 0
@@ -63,20 +63,21 @@ end
 
 local warm={models={},attempts=0}
 function warm.stopLean()
-    local ped=warm.lean
+    local actor=warm.lean
     warm.lean=nil
-    if ped and ped==PlayerPedId() and DoesEntityExist(ped) then
-        pcall(ClearPedTasksImmediately,ped,false,false)
-    end
+    if actor and actor==PlayerPedId() and DoesEntityExist(actor) then pcall(ClearPedTasksImmediately,actor,false,false) end
 end
-function warm.startLean(ped)
-    local site=previewSite
-    if not site or not site.wall or not site.scenario or not TaskStartScenarioInPlaceHash then return end
+function warm.leanAt(actor,seat)
+    if not seat or not seat.wall or not seat.scenario or not TaskStartScenarioInPlaceHash then return end
+    SetEntityHeading(actor,seat.heading)
+    local ran,accepted=pcall(TaskStartScenarioInPlaceHash,actor,seat.scenario,-1,true,false,0,false)
+    return ran and accepted~=false
+end
+function warm.startLean(actor)
+    if actor~=PlayerPedId() or not previewSite or not previewSite.wall then return end
     freePose()
-    SetEntityHeading(ped,site.heading)
-    ClearPedTasksImmediately(ped,false,false)
-    local ok=pcall(TaskStartScenarioInPlaceHash,ped,site.scenario,-1,true,false,0,false)
-    if ok then warm.lean=ped end
+    ClearPedTasksImmediately(actor,false,false)
+    if warm.leanAt(actor,previewSite) then warm.lean=actor end
 end
 local function posePreview(ped,force)
     if previewSite and previewSite.wall and not pedMenu then return end
@@ -236,12 +237,24 @@ local function release()
 end
 
 local framePreview
+-- One fixed, camera-side fill. Do not tie its lifetime to wardrobe jobs,
+-- camera interpolation, animation bones or the slower scene refresh.
+function warm.studioLight()
+    if not anchor or not viewForward or warm.rosterView or warm.flying
+        or (previewSite and previewSite.wall) or not camera or not opened then return end
+    local power=math.min(3,tonumber(BMConfig.studioFill) or 1)
+    if power<=0 or type(DrawLightWithRange)~='function' then return end
+    local x,y=viewForward.x,viewForward.y
+    local pos=vector3(anchor.x+1.45*x-.25*y,anchor.y+1.45*y+.25*x,anchor.z+.63)
+    DrawLightWithRange(pos,255,245,235,4.5,1.65*power)
+end
 local function entryLoop()
     while inEntry do
         local ped = PlayerPedId()
         if opened and ped ~= 0 and DoesEntityExist(ped) then hold(ped) end
         if warm.loadingRoster then pcall(warm.mask,ped) end
         if opened and camera and not warm.flying then
+            pcall(warm.studioLight)
             -- VI:MP freeroam can drop script rendering without deactivating the handle.
             -- Keep the same transform during outfit loads and renew only while open.
             RenderScriptCams(true,false,0,true,false,0)
@@ -260,7 +273,7 @@ local function entryLoop()
     end
 end
 CreateThread(entryLoop)
--- Use the scene lighting throughout the preview, including camera resets.
+
 local function leaveVehicle(ped)
     if not IsPedInAnyVehicle(ped, false, false, false) then return true end
     FreezeEntityPosition(ped, false)
@@ -368,16 +381,14 @@ local function place(ped, destination)
             end
         until GetGameTimer() >= deadline
         ClearFocus()
-        BMStores.trace(('[bm_appearance] Room %s entity=%s coords=%s collision=%s ready=%s'):format(
-            destination.label or 'custom',tostring(entityId),tostring(coordId),tostring(collision),tostring(ready)))
+
         if collision and ready then
             if not destination.scout then return true end
             local ok,spot,reason=pcall(findStudioSpot,ped,destination,pinnedRoom)
             if ok and spot then
                 SetEntityCoordsNoOffset(ped,vector3(spot.x,spot.y,spot.z),false,false,false,-1.0)
                 SetEntityHeading(ped,spot.heading)
-                BMStores.trace(('[bm_appearance] Studio %s at %.2f %.2f %.2f heading %.0f'):format(
-                    spot.label,spot.x,spot.y,spot.z,spot.heading))
+
                 return true,spot
             end
             print('[bm_appearance] Studio '..destination.label..' skipped, '..tostring(ok and reason or spot))
@@ -408,14 +419,12 @@ local function place(ped, destination)
     return false
 end
 
--- VI:MP 0.3.2 reads the local outfit once a second. Never submit just the
--- changed item as the setter rebuilds the entire ped inventory.
 local wardrobe, byHash = {}, {}
 local changedAt
 
 local hairSlot=0x864B03AE
 local hatSlot=0x9925C067
-local slots, originalParts, lastAttempt = {}, nil, nil
+local slots = {}
 local anatomy = {[0x378AD10C]='Head',[0xEA24B45E]='Eyes',[0x3817131D]='Upper body',[0x44925BFD]='Lower body'}
 -- JOAAT category names for diagnostics only. Keep the write guard separate.
 local labels={
@@ -470,7 +479,7 @@ local function plannedSlot(hash,item)
     return slot
 end
 local function wornSlot(part)
-    if BMOutfit and BMOutfit.enabled() and math.tointeger(part.category or 0) and (part.category or 0)~=0 then
+    if math.tointeger(part.category or 0) and (part.category or 0)~=0 then
         return part.category & 0xffffffff
     end
     local slot=slotOf(part.hash)
@@ -482,35 +491,11 @@ local function wornSlot(part)
     end
     return 0
 end
--- Only extended clients expose a direct component probe and fresh variant capture.
--- Keep verification private to the creator. Never alter the network snapshot.
 local reader={}
-function reader.reset(ped,model)
-    reader.ped,reader.model=ped,model
-    reader.n,reader.wins,reader.savedMs=0,0,0
-    reader.fast,reader.untilTime,reader.disabled=false,nil,false
-end
-function reader.active(ped,model)
-    if reader.ped~=ped or reader.model~=model then reader.reset(ped,model) end
-    return type(JdmActiveRead)=='function' and not reader.disabled
-end
 function reader.outfit()
-    local s=reader.sample
-    if s then
-        if GetGameTimer()-s.at<110 and PlayerPedId()==s.ped and GetEntityModel(s.ped)==s.model then return s.rows end
-        reader.sample=nil
-    end
-    -- Bridge the asynchronous cache after a successful early confirmation.
-    if not reader.untilTime then return GetPlayerOutfit() or {} end
-    local ped=PlayerPedId()
-    if reader.active(ped,GetEntityModel(ped)) and reader.untilTime and GetGameTimer()<reader.untilTime then
-        local rows=JdmActiveRead(reader.ped)
-        if rows and #rows>0 then return rows end
-        reader.disabled=true
-    end
-    reader.untilTime=nil
-    return GetPlayerOutfit() or {}
+    return (GetPlayerOutfitNow and GetPlayerOutfitNow()) or GetPlayerOutfit() or {}
 end
+
 local unavailableCosmetics
 local function checkCosmetics()
     if unavailableCosmetics then return unavailableCosmetics end
@@ -526,53 +511,24 @@ local function checkCosmetics()
     if found then unavailableCosmetics=missing end
     return unavailableCosmetics
 end
-local function reportParts(captured)
-    local lines,occupied,count,unknown={},{},0,0
-    for _,it in ipairs(captured or reader.outfit()) do
-        local s=wornSlot(it)
-        if captured and s==0 then s=(math.tointeger(it.category) or 0)&0xffffffff end
-        if s~=0 and not occupied[s] then occupied[s]=true count=count+1 end
-        local known=byHash[it.hash]
-        local label=anatomy[s] or labels[s] or (known and known.group)
-        if not label then unknown=unknown+1 end
-        lines[#lines+1]=('%08X  %08X  %08X  %s'):format(s,it.hash,it.variant or 0,
-            (label or 'Unknown')..(known and (' / '..known.label) or ''))
-    end
-    table.sort(lines)
-    return ('%d occupied slots | %d items | %d unclassified\n'):format(count,#lines,unknown)..table.concat(lines,'\n')
-end
-local pieceWriter = type(SetPlayerOutfitPiece)=='function' and SetPlayerOutfitPiece or JdmLabPiece
-local direct=type(pieceWriter)=='function'
-local legacy=BMConfig.allowLegacyReplacement and type(SetPlayerOutfitItem)=='function'
-local function applyItem(hash,variant,remove)
-    reader.sample=nil
-    if direct then return pieceWriter(hash,variant,remove) end
-    if legacy and not remove then return SetPlayerOutfitItem(hash,variant) end
-    return false,'not available'
-end
-if type(GetPlayerOutfit)=='function' and (direct or legacy) then
+
+local direct=type(SetPlayerOutfitPiece)=='function'
+if type(GetPlayerOutfit)=='function' and direct then
     for id,item in pairs(BMConfig.npcPieces or {}) do byHash[tonumber(id,16)]=item end
     wardrobe = BMConfig.loadWardrobe()
     for _,item in ipairs(wardrobe) do byHash[tonumber(item.id,16)] = item end
 end
--- Keep one reset baseline per native tattoo slot. Saved keys remain item-specific.
-local function editSlot(item,hash)
-    if item.group~='Tattoos' then return item.slot end
-    local slot=slotOf(hash)
-    return slot~=0 and ('tattoo:%08X'):format(slot) or item.slot
-end
+
 local wardrobeError
 if type(GetPlayerOutfit)~='function' then
     wardrobeError='This client cannot read outfits (GetPlayerOutfit unavailable).'
-elseif not (direct or legacy) then
-    wardrobeError='No clothing editor available. Check SetPlayerOutfitItem support and allowLegacyReplacement.'
+elseif not direct then
+    wardrobeError='No clothing editor available. Use VI:MP 0.3.9 or later.'
 elseif #wardrobe==0 then
     wardrobeError='Wardrobe catalogue empty. Check bm_appearance/shared/wardrobe.json.'
 end
 if wardrobeError then print('[bm_appearance] '..wardrobeError) end
 
--- Lab 2 Plus. Only send one item and an explicit mode to the patched client.
-local bodyBaseline = {}
 local originals, owner, ownerModel = {}, nil, nil
 local function captureSlots(rows)
     local result={}
@@ -597,10 +553,10 @@ end
 -- GetPlayerOutfitNow reads the current ped. GetPlayerOutfit can still be the last model's snapshot.
 function reader.live(ped,model,allowMissingBody)
     if PlayerPedId()~=ped or GetEntityModel(ped)~=model then return end
-    local ok,rows
-    if type(GetPlayerOutfitNow)=='function' then ok,rows=pcall(GetPlayerOutfitNow)
-    elseif type(JdmActiveRead)=='function' then ok,rows=pcall(JdmActiveRead,ped) end
-    if not ok or type(rows)~='table' or #rows==0 or #rows>64 then return end
+    local ok,rows,reason
+    if type(GetPlayerOutfitNow)=='function' then ok,rows,reason=pcall(GetPlayerOutfitNow)
+    end
+    if not ok or type(rows)~='table' or #rows==0 or #rows>64 then return nil,nil,reason end
     for _,part in ipairs(rows) do
         if type(part)~='table' or type(part.hash)~='number' or part.hash==0 then return end
     end
@@ -616,127 +572,19 @@ function reader.equal(a,b)
     for slot in pairs(b) do if not a[slot] then return false end end
     return true
 end
-function reader.bridge(ped,model,rows)
-    reader.sample={ped=ped,model=model,rows=rows,at=GetGameTimer()}
-end
 function reader.ready(ped,model)
     if not changedAt then return end
-    -- Legacy clients only refresh their cached outfit about once per second.
-    local deadline=changedAt+1800
-    local previous,count
-    if GetGameTimer()<deadline and (GetPlayerOutfitNow or JdmActiveRead) then
-        repeat
-            if PlayerPedId()~=ped or GetEntityModel(ped)~=model then return end
-            local rows,parts=reader.live(ped,model)
-            if rows and count==#rows and reader.equal(previous,parts) then
-                reader.bridge(ped,model,rows)
-                if BMConfig.debug then print(('[BM] Outfit ready after %d ms'):format(GetGameTimer()-changedAt)) end
-                changedAt=nil
-                return
-            end
-            previous,count=parts,rows and #rows
-            if GetGameTimer()+115>deadline then break end
-            Wait(115)
-        until GetGameTimer()>=deadline
-    end
-    if GetGameTimer()<deadline then Wait(deadline-GetGameTimer()) end
+    local deadline=changedAt+2400
     changedAt=nil
-end
-
-
--- Benchmark time to a verified change, not time to fetch an old cache entry.
--- Never infer a variant from a component. Require a fresh outfit confirmation.
-function reader.check(probe,category,target,before)
-    local now=GetGameTimer()
-    local elapsed=now-probe.start
-    local hit=JdmActiveRead(reader.ped,category,target.hash)
-    if hit==nil or (probe.ready and not hit) then
-        reader.disabled=true
-        BMStores.trace('[BM reader] VI:MP fallback, component unavailable or unstable')
-        return captureSlots(),true
-    end
-    if hit and probe.hit and not probe.ready then
-        local rows=JdmActiveRead(reader.ped)
-        local fresh=rows and captureSlots(rows)
-        if fresh and matches(fresh[category],target) then
-            local clean=true
-            for slot,part in pairs(before) do
-                if slot~=category and part and not matches(fresh[slot],part) then clean=false break end
-            end
-            if clean then
-                probe.ready=GetGameTimer()-probe.start
-                if reader.fast then
-                    reader.untilTime=GetGameTimer()+1200
-                    BMStores.trace(('[BM reader] confirmed %08X in %d ms'):format(category,probe.ready))
-                    return fresh,true
-                end
-            end
-        elseif not fresh or reader.fast or (fresh[category] and fresh[category].hash==target.hash) then
-            reader.disabled=true
-            return captureSlots(),true
-        end
-    end
-    probe.hit=hit
-    -- After an accelerated change, the cache may still contain an older
-    -- selection of this very item. Never accept that stale A -> B -> A.
-    if reader.fast and reader.untilTime and now<reader.untilTime and elapsed<200 then
-        return before,false
-    end
-    local ordinary=captureSlots()
-    if matches(ordinary[category],target) then
-        if not hit then reader.disabled=true end
-        if not reader.fast then
-            reader.n=reader.n+1
-            local delta=probe.ready and elapsed-probe.ready or 0
-            if delta>=100 then reader.wins=reader.wins+1 end
-            reader.savedMs=reader.savedMs+delta
-            if reader.n==6 then
-                reader.fast=not reader.disabled and reader.wins>=4 and reader.savedMs>=900
-                reader.disabled=not reader.fast
-            end
-            BMStores.trace(('[BM reader] %d/6 slot %08X direct %s ms cached %d ms wins %d fast %s'):format(
-                reader.n,category,tostring(probe.ready or 'pending'),elapsed,reader.wins,tostring(reader.fast)))
-        end
-        return ordinary,true
-    end
-    return ordinary,elapsed>=1200
-end
-
-local outstanding, changes, omitted, hairHat = nil, nil, {}, nil
-local function differences(before,after,category,targets)
-    local blocked,other={},{}
-    for slot,part in pairs(before) do
-        local now=after[slot]
-        if slot~=category and part and not matches(now,part) then
-            local name=anatomy[slot] or labels[slot] or (byHash[part.hash] or {}).label
-            -- An absent unrelated wearable is inconclusive. A different item or variant is evidence.
-            local list=(anatomy[slot] or targets[slot] or now~=nil) and blocked or other
-            local state=now==false and 'ambiguous' or not now and 'not reported' or
-                ('%08X/%08X'):format(now.hash,now.variant)
-            list[#list+1]=('%s [%08X] %08X/%08X -> %s'):format(name or 'Unknown',slot,part.hash,part.variant,state)
-        end
-    end
-    table.sort(blocked)
-    table.sort(other)
-    return blocked,other
-end
-
--- Only these native top slots have evidence of mutual displacement.
-local pairedTop={} -- Tank and T-shirt selections now have independent saved slots.
--- Wait for a previous request to finish, never retry an accepted write.
-local function writePiece(ped,model,hash,variant,remove)
-    local deadline=GetGameTimer()+8200
     repeat
-        if PlayerPedId()~=ped or GetEntityModel(ped)~=model then return false,'model changed' end
-        local ok,why=applyItem(hash,variant,remove)
-        if ok or why~='busy' then return ok,why end
-        Wait(80)
+        if PlayerPedId()~=ped or GetEntityModel(ped)~=model then return end
+        local rows=reader.live(ped,model)
+        if rows then return end
+        Wait(120)
     until GetGameTimer()>=deadline
-    return false,'busy'
 end
 
--- beta.6 / #240. Keep slot, hash and variant together, including the exact
--- style of model-supplied garments. Never use a saved hash to invent an item.
+
 local function styleKey(slot,hash)
     return ('s%08X%08X'):format(slot,hash)
 end
@@ -751,558 +599,8 @@ local function readStyles(parts)
     end
     return next(saved) and saved or nil
 end
-local function restoreStyles(ped,model,styles,parts,rebuild)
-    -- SetPlayerOutfit replaces everything. Only replay when the list is
-    -- complete and matches the same model's verified slot and item set.
-    if type(styles)~='table' or not SetPlayerOutfit or not SetGameMouseBlocked or
-        not GetPedBodyControls or next(omitted) or outstanding then return parts end
-    local hashes,variants,prior,wanted={},{},{},{}
-    local original,ordered={},{}
-    -- Keep relative order within both sets. The rollback uses the untouched order.
-    for _,item in ipairs(reader.outfit()) do
-        original[#original+1]=item.hash
-        prior[#prior+1]=item.variant or 0
-        if not anatomy[slotOf(item.hash)] then ordered[#ordered+1]=item end
-    end
-    for i,hash in ipairs(original) do
-        if anatomy[slotOf(hash)] then ordered[#ordered+1]={hash=hash,variant=prior[i]} end
-    end
-    local count,changed=0,false
-    for _ in pairs(styles) do count=count+1 end
-    local worn=ordered
-    if count==0 or count>64 or #worn~=count then return parts end
-    for i,item in ipairs(worn) do
-        local slot=wornSlot(item)
-        local v=variantFor(styles,slot,item.hash)
-        if not v or slot==0 or wanted[slot] or not matches(parts[slot],item) then return parts end
-        if pack(v)~=pack(item.variant or 0) then
-            if anatomy[slot] or not BMConfig.removalSlot(('off:%08X'):format(slot)) then return parts end
-            changed=true
-        end
-        hashes[i],variants[i]=item.hash,v
-        wanted[slot]={hash=item.hash,variant=v}
-    end
-    for slot in pairs(anatomy) do if not wanted[slot] then return parts end end
-    for slot in pairs(parts) do if not wanted[slot] then return parts end end
-    local function current() return ped==PlayerPedId() and model==GetEntityModel(ped) end
-    if (not changed and not rebuild) or not current() then return parts end
-    local function apply(items,values,expected,repair)
-        reader.sample=nil
-        if not current() or not SetPlayerOutfit(items,values) then return nil,'refused' end
-        local deadline=GetGameTimer()+10000
-        local stable,attempts=nil,0
-        local tried={}
-        local nextRepair=GetGameTimer()+2400
-        repeat
-            Wait(150)
-            if not current() then return nil,'changed' end
-            local snapshot=captureSlots()
-            local valid,body,candidate=true,true,nil
-            for slot,part in pairs(expected) do
-                if not matches(snapshot[slot],part) then
-                    valid=false
-                    if anatomy[slot] then body=false
-                    elseif not tried[slot] and snapshot[slot]~=false and
-                        (slot==hairSlot or slot==0x83BC550A or BMConfig.removalSlot(('off:%08X'):format(slot))) then
-                        candidate=slot
-                    end
-                end
-            end
-            for slot in pairs(snapshot) do if not expected[slot] then valid=false end end
-            if valid then
-                stable=stable or GetGameTimer()
-                -- The initial cached read can still be the pre-rebuild look.
-                if GetGameTimer()-stable>=1100 and GetGameTimer()>=nextRepair then return snapshot end
-            else
-                stable=nil
-                if repair and direct and body and candidate and attempts<4 and GetGameTimer()>=nextRepair then
-                    local target=expected[candidate]
-                    local accepted,reason=applyItem(target.hash,target.variant,false)
-                    if accepted or reason~='busy' then
-                        attempts=attempts+1
-                        tried[candidate]=true
-                        nextRepair=GetGameTimer()+1600
-                    end
-                end
-            end
-        until GetGameTimer()>=deadline
-    end
-    local result,why=apply(hashes,variants,wanted,true)
-    if result then return result,nil,true end
-    if why=='refused' then return parts,'The game declined the saved styles. Using current colours.' end
-    if current() and apply(original,prior,parts,false) then return parts,'Saved styles did not settle. Restored previous colours.' end
-    return nil,'Could not verify outfit styles. Reload the preview.'
-end
--- Only combine validated edits on a fresh roster model. Preserve all other live items.
-function reader.whole(ped,model,worn,plan)
-    if not warm.loadingRoster or not direct or not SetPlayerOutfit or not GetPedBodyControls
-        or not SetGameMouseBlocked or #plan<2 or next(originals) or next(omitted) or outstanding
-        or not (GetPlayerOutfitNow or JdmActiveRead) then return end
-    local sample=reader.sample
-    if not sample or sample.ped~=ped or sample.model~=model or GetGameTimer()-sample.at>115 then
-        local rows,parts=reader.live(ped,model)
-        if not rows or not reader.equal(worn,parts) then return end
-        sample={rows=rows}
-    end
-    if not reader.equal(worn,captureSlots(sample.rows)) then return end
-    local expected,old,prior,ids,variants={},{},{},{},{}
-    local function append(part)
-        ids[#ids+1]=part.hash
-        variants[#variants+1]=part.variant or 0
-    end
-    for i,part in ipairs(sample.rows) do
-        local slot=slotOf(part.hash)
-        if slot==0 or expected[slot] or not worn[slot] or worn[slot].hash~=part.hash then return end
-        old[i],prior[i]=part.hash,part.variant or 0
-        expected[slot]=worn[slot]
-    end
-    for slot in pairs(anatomy) do if not expected[slot] then return end end
-    for _,edit in ipairs(plan) do
-        local slot,target=edit.category,edit.target
-        if edit.reset or target.empty or anatomy[slot] or slotOf(target.hash)~=slot then return end
-        expected[slot]=target
-    end
-    for _,part in ipairs(sample.rows) do
-        local slot=slotOf(part.hash)
-        if not anatomy[slot] then append(expected[slot]) end
-    end
-    for _,edit in ipairs(plan) do if not worn[edit.category] then append(edit.target) end end
-    for _,part in ipairs(sample.rows) do if anatomy[slotOf(part.hash)] then append(part) end end
-    if #ids>64 then return end
-    local function current()return ped==PlayerPedId() and model==GetEntityModel(ped) end
-    local function verify(wanted,timeout)
-        local deadline,stable=GetGameTimer()+timeout
-        repeat
-            Wait(120)
-            if not current() then return false end
-            local rows,parts=reader.live(ped,model)
-            if rows and #rows==#wanted.list and reader.equal(wanted.parts,parts) then
-                if stable then reader.bridge(ped,model,rows) return true end
-                stable=true
-            else stable=nil end
-        until GetGameTimer()>=deadline
-        return false
-    end
-    if not current() then return false,'Character changed.' end
-    if not SetPlayerOutfit(ids,variants) then
-        reader.bridge(ped,model,sample.rows)
-        return
-    end
-    reader.sample=nil
-    if verify({list=ids,parts=expected},3500) then
-        originalParts=originalParts or reportParts(sample.rows)
-        for _,edit in ipairs(plan) do
-            originals[edit.name]={category=edit.category,part=worn[edit.category] or {empty=true},
-                added=edit.target.hash,variant=edit.target.variant}
-        end
-        if BMConfig.debug then print(('[BM] Verified whole outfit, %d pieces changed'):format(#plan)) end
-        return true
-    end
-    if current() and SetPlayerOutfit(old,prior) and verify({list=old,parts=worn},4000) then
-        if BMConfig.debug then print('[BM] Restored original outfit, using individual pieces') end
-        return
-    end
-    return false,'Could not verify the outfit. Reload the preview.'
-end
 
 
-local function dressPieces(ped,preset,wear,styles)
-    wear=wear or {}
-    local model=tonumber(preset.model)
-    if owner~=ped or ownerModel~=model then
-        bodyBaseline={}
-        originals,owner,ownerModel={},ped,model
-        outstanding,changes,omitted=nil,nil,{}
-        originalParts,lastAttempt=nil,nil
-    end
-    if not next(wear) and not next(originals) then return true end
-    if #wardrobe==0 then
-        return false,'Individual clothing is unavailable on this client. Choose the default outfit to enter.',true
-    end
-    reader.ready(ped,model)
-    local function current()
-        return PlayerPedId()==ped and GetEntityModel(ped)==model
-    end
-    if not current() then return false,'Character changed. Reopen the preview.' end
-    local worn=captureSlots()
-    -- A later partial read must never become the baseline for a subsequent edit.
-    if next(wear) then
-        for slot,name in pairs(anatomy) do
-            if not worn[slot] or (bodyBaseline[slot] and not matches(worn[slot],bodyBaseline[slot])) then
-                return false,'Cannot verify '..name..'. Wait and retry or switch presets.'
-            end
-        end
-        for slot in pairs(anatomy) do bodyBaseline[slot]=worn[slot] end
-    end
-    for slot,part in pairs(omitted) do
-        if matches(worn[slot],part) then
-            omitted[slot]=nil
-        elseif worn[slot]~=nil then
-            return false,('Previously omitted slot %08X has changed. Switch presets.'):format(slot),true
-        end
-    end
-    if omitted[hairSlot] and hairHat and worn[hatSlot]~=nil and not matches(hairHat,worn[hatSlot]) then
-        return false,'Hat changed while hair was unverified. Switch presets.',true
-    end
-    if not next(omitted) and not outstanding then changes=nil end
-    if outstanding then
-        local blocked=differences(outstanding.before,worn,outstanding.category,outstanding.targets)
-        if #blocked>0 and next(wear) then
-            return false,'Still unverified: '..blocked[1]..'. Reset the outfit or switch preset.'
-        end
-        if #blocked==0 then outstanding,changes=nil,nil end
-    end
-    local plan,targets={},{}
-    local function add(category,target,name,reset)
-        if targets[category] then return false end
-        targets[category]=target
-        if not matches(worn[category],target) then
-            plan[#plan+1]={category=category,target=target,name=name,reset=reset}
-        end
-        return true
-    end
-    local swap,baseline
-    local oldTop=originals.top
-    if direct and oldTop and pairedTop[oldTop.category] and not outstanding then
-        local from=oldTop.category
-        local to=pairedTop[from]
-        baseline=oldTop.base
-        local desired=type(wear.top)=='string' and byHash[tonumber(wear.top,16)]
-        local destination=desired and slotOf(tonumber(desired.id,16)) or (not wear.top and baseline and baseline.category)
-        if destination==to and baseline then
-            local function owns(parts)
-                for slot in pairs(anatomy) do
-                    if not matches(parts[slot],bodyBaseline[slot]) then return false end
-                end
-                return parts[to]==nil and matches(parts[from],{hash=oldTop.added,variant=oldTop.variant or 0x44E21C90})
-            end
-            if not owns(worn) or (omitted[to] and (baseline.category~=to or not matches(omitted[to],baseline.part))) then
-                return false,'Top changed outside the preview. Switch presets before retrying.',true
-            end
-            swap={from=from,to=to,owns=owns}
-        end
-    end
-    local resets={}
-    for name,old in pairs(originals) do
-        if not wear[name] then
-            resets[name]=true
-            if name=='top' and swap then
-                add(swap.to,baseline.part,name,true)
-            else
-                add(old.category,old.part,name,true)
-            end
-        end
-    end
-    for name,id in pairs(wear) do
-        local hash=type(id)=='string' and tonumber(id,16)
-        local item=byHash[hash]
-        if not item or editSlot(item,hash)~=name or (item.sex~=0 and item.sex~=(preset.group=='Men' and 1 or 2)) then
-            return false,'Choose a piece for this model.',true
-        end
-        local category=plannedSlot(hash,item)
-        local switching=name=='top' and swap and category==swap.to
-        if category==0 or anatomy[category] or worn[category]==false or (omitted[category] and not switching) or (not direct and not worn[category]) then
-            return false,item.label..' has an ambiguous or unverified slot. Try another piece or preset.',true
-        end
-        if originals[name] and originals[name].category~=category and not switching then
-            return false,'Reset the previous piece before switching clothing types.',true
-        end
-        local v=tonumber(item.uniformVariant or '',16) or variantFor(styles,category,hash)
-        if not v and worn[category] and worn[category].hash==hash then v=worn[category].variant end
-        if not add(category,{hash=hash,variant=v or 0x44E21C90},name,false) then
-            return false,'These pieces use the same game slot. Remove one in Wearing first.',true
-        end
-    end
-    if swap and targets[swap.from] then return false,'Another piece occupies the previous top slot.',true end
-    for _,edit in ipairs(plan) do
-        if omitted[hairSlot] and edit.category==hatSlot then
-            return false,'Hair is unverified under this hat. Switch presets before changing hats.',true
-        end
-        if worn[edit.category]==false or (edit.reset and not worn[edit.category] and not (swap and edit.name=='top')) then return false,'Original slot unavailable. Switch presets.',true end
-    end
-    -- Replay saved layers from inside out, with removals in reverse order.
-    local order={Bras=0,Briefs=0,Leggings=1,bottom=2,Shorts=2,Skirts=2,Dresses=2,Shoes=3,Badge=7,Tank=1,top=1,Shirts=2,Sweatshirts=3,Hoodies=4,Vests=5,outer=6,Hair=8,['Facial hair']=8,['Hair colour']=9,['Beard colour']=9}
-    table.sort(plan,function(a,b)
-        if swap and (a.name=='top' or b.name=='top') then return b.name=='top' and a.name~='top' end
-        if a.reset~=b.reset then return a.reset end
-        local x,y=order[a.name] or 7,order[b.name] or 7
-        if x~=y then
-            if a.reset then return x>y end
-            return x<y
-        end
-        return a.name<b.name
-    end)
-    local function failed(message)
-        lastAttempt=reportParts()
-        return false,message..' Check the preview or reset the outfit.'
-    end
-    local notes={}
-    -- A zipped garment can knock out the selected inner piece (or vice versa).
-    -- Give the missing layer one reverse-order attempt, only on an unchanged body.
-    local repairUsed=false
-    local function recoverLayer(after,expected)
-        if not direct or repairUsed or not current() then return after end
-        local present,missing
-        for slot,target in pairs(targets) do
-            local item=target.hash and byHash[target.hash]
-            if item and item.layer then
-                if matches(after[slot],target) then present=slot
-                elseif after[slot]==nil then missing=slot end
-            end
-        end
-        if not present or not missing or not expected[missing] or
-            not matches(expected[missing],targets[missing]) then return after end
-        for slot,part in pairs(bodyBaseline) do
-            if not matches(after[slot],part) then return after end
-        end
-        local blocked=differences(expected,after,missing,targets)
-        if #blocked>0 then return after end
-        repairUsed=true
-        local piece=targets[missing]
-        if not writePiece(ped,model,piece.hash,piece.variant,false) then
-            lastAttempt=nil
-            return nil,'The game refused the missing layer. Try another combination.'
-        end
-        local deadline=GetGameTimer()+9500
-        repeat
-            Wait(120)
-            if not current() then return after end
-            after=captureSlots()
-            if matches(after[missing],piece) then break end
-        until GetGameTimer()>deadline
-        for slot,part in pairs(bodyBaseline) do
-            if not matches(after[slot],part) then return after end
-        end
-        if (matches(after[missing],piece) and after[present]==nil) or
-           (after[missing]==nil and matches(after[present],targets[present])) then
-            lastAttempt=nil
-            return nil,'These two garments cannot stay on together. Try another combination.'
-        end
-        return after
-    end
-    if not swap and warm.loadingRoster then
-        local done,why=reader.whole(ped,model,worn,plan)
-        if done~=nil then return done,why end
-    end
-    -- Fast path: send every piece back to back (the writer says 'busy' until the last one is on),
-    -- then read once. Whatever did not take is done one by one below.
-    local rest,sent=plan,{}
-    if direct and #plan>1 and not swap then
-        local before=captureSlots()
-        for slot,part in pairs(omitted) do before[slot]=part end
-        for _,edit in ipairs(plan) do
-            local category=edit.category
-            if (before[category] or worn[category]) and not matches(before[category],worn[category]) then return failed('The worn item changed.') end
-        end
-        originalParts=originalParts or reportParts()
-        for i,edit in ipairs(plan) do
-            if not current() then return false,'Character changed during the outfit update.' end
-            local category,target=edit.category,edit.target
-            local piece=target.empty and before[category] or target
-            if target.empty and (not piece or piece.hash~=originals[edit.name].added) then break end
-            if inEntry then SendNUIMessage({type='bmWearProgress',index=i,total=#plan,slot=edit.name}) end
-            local ok,why=writePiece(ped,model,piece.hash,piece.variant,target.empty==true)
-            if not ok then break end
-            originals[edit.name]=originals[edit.name] or {category=category,part=before[category] or {empty=true}}
-            if not edit.reset then originals[edit.name].added,originals[edit.name].variant=target.hash,target.variant end
-            sent[category]=target
-        end
-        if next(sent) then
-            local expected={}
-            for slot,part in pairs(before) do
-                if not sent[slot] then expected[slot]=part end
-            end
-            local deadline=GetGameTimer()+4000
-            local after,done,blocked,other
-            repeat
-                Wait(100)
-                if not current() then return false,'Character changed during the outfit update.' end
-                after=captureSlots()
-                done=true
-                for slot,target in pairs(sent) do
-                    if not matches(after[slot],target) then done=false end
-                end
-                blocked,other=differences(expected,after,nil,targets)
-            until (done and #blocked==0) or GetGameTimer()>deadline
-            if #blocked>0 then
-                local reason
-                after,reason=recoverLayer(after,expected)
-                if not after then return false,reason,false,true end
-                blocked,other=differences(expected,after,nil,targets)
-            end
-            if #blocked>0 then
-                for slot,target in pairs(sent) do
-                    if not target.empty then expected[slot]=target end
-                end
-                outstanding=outstanding or {before=expected,targets=targets}
-                changes=table.concat(blocked,'\n')..'\n'..table.concat(other,'\n')
-                return failed('Outfit applied. Could not verify '..blocked[1]..'.')
-            end
-            omitted={}
-            for slot,part in pairs(expected) do
-                if part and after[slot]==nil then omitted[slot]=part end
-            end
-            hairHat=omitted[hairSlot] and before[hatSlot] or nil
-            notes=other
-            rest={}
-            for _,edit in ipairs(plan) do
-                if not matches(after[edit.category],edit.target) then rest[#rest+1]=edit end
-            end
-        end
-    end
-    for i,edit in ipairs(rest) do
-        if not current() then return false,'Character changed during the outfit update.' end
-        local category,target=edit.category,edit.target
-        local before=captureSlots()
-        local switching=swap and edit.name=='top'
-        if switching and not swap.owns(before) then return failed('Top changed before the swap.') end
-        for slot,part in pairs(omitted) do
-            if not switching or slot~=category then before[slot]=part end
-        end
-        if (before[category] or worn[category]) and not matches(before[category],worn[category]) then return failed('The worn item changed.') end
-        originalParts=originalParts or reportParts()
-        if inEntry then SendNUIMessage({type='bmWearProgress',index=i,total=#rest,slot=edit.name}) end
-        local piece=target.empty and before[category] or target
-        if target.empty and (not piece or piece.hash~=originals[edit.name].added) then
-            return failed('The added piece changed. Removal cancelled.')
-        end
-        local ok,why=writePiece(ped,model,piece.hash,piece.variant,target.empty==true)
-        if not ok then
-            local msg=why=='disabled' and 'Clothing is disabled. Check outfit_edit, outfit_piece, outfit_body and outfit_sync in vimp.ini.'
-                or 'Cannot change '..edit.name..' ('..tostring(why)..').'
-            if i==1 and not next(sent) then return false,msg,true end
-            -- A refused uniform write made no change to this slot. Earlier
-            -- accepted pieces are tracked, so allow the previous look to replay.
-            if not edit.reset and byHash[piece.hash] and byHash[piece.hash].uniform then
-                lastAttempt=nil
-                return false,msg
-            end
-            return failed(msg)
-        end
-        originals[edit.name]=originals[edit.name] or {category=category,part=before[category] or {empty=true}}
-        if not edit.reset and not switching then originals[edit.name].added,originals[edit.name].variant=target.hash,target.variant end
-        -- A swap only adds the requested piece. Never strip the other slot manually.
-        if swap then
-            if switching then before[swap.from]=nil end
-            -- An unrelated edit runs before the swap. Do not verify a future
-            -- target against a previously displaced tank or tee.
-            if not switching and omitted[swap.to] then before[swap.to]=nil end
-        end
-        -- The client re-reads the outfit once a second: move on as soon as a read shows the piece and
-        -- nothing else changed. Anything odd gets two more reads before it is judged.
-        local deadline=GetGameTimer()+11000
-        local seenAt,after,blocked,other
-        local probe
-        if #plan==1 and not swap and not edit.reset and not outstanding and not next(omitted)
-            and target.hash and before[category]~=false and (not before[category] or before[category].hash~=target.hash)
-            and reader.active(ped,model) then probe={start=GetGameTimer()} end
-        repeat
-            Wait(100)
-            if not current() then return false,'Character changed during the outfit update.' end
-            if probe then
-                local done
-                after,done=reader.check(probe,category,target,before)
-                if done then probe=nil end
-            else after=captureSlots() end
-            if matches(after[category],target) and (not switching or after[swap.from]==nil) then
-                seenAt=seenAt or GetGameTimer()
-                blocked,other=differences(before,after,category,targets)
-                local clean=#blocked==0
-                for slot,part in pairs(before) do
-                    if slot~=category and part and not omitted[slot] and not matches(after[slot],part) then clean=false end
-                end
-                if clean or (#blocked==0 and GetGameTimer()-seenAt>=2200) then break end
-                if #blocked>0 and not edit.reset and not repairUsed and GetGameTimer()-seenAt>=2200 then
-                    local expected={}
-                    for slot,part in pairs(before) do if slot~=category then expected[slot]=part end end
-                    local reason
-                    after,reason=recoverLayer(after,expected)
-                    if not after then return false,reason,false,true end
-                    if repairUsed then deadline=GetGameTimer()+2300 end
-                end
-            else seenAt=nil
-            end
-        until GetGameTimer()>deadline
-        if not matches(after[category],target) then
-            return failed(('Could not verify %s [%08X] in slot %08X.'):format(edit.name,piece.hash,category))
-        end
-        if switching and after[swap.from]~=nil then return failed('Both top slots are still occupied. Switch presets.') end
-        -- Only the requested slot, other selected pieces and anatomy must be present.
-        if #blocked>0 then
-            outstanding=outstanding or {before=before,category=category,targets=targets}
-            changes=table.concat(blocked,'\n')..'\n'..table.concat(other,'\n')
-            return failed(edit.name..' applied. Could not verify '..blocked[1]..'.')
-        end
-        omitted={}
-        for slot,part in pairs(before) do
-            if slot~=category and part and after[slot]==nil then omitted[slot]=part end
-        end
-        hairHat=omitted[hairSlot] and before[hatSlot] or nil
-        notes=other
-    end
-    -- One later read for the whole outfit instead of a long pause after every piece.
-    if #plan>0 then
-        -- A clean single write already waited for the native snapshot. Keep
-        -- the delayed settling pass for swaps, displaced layers and batches.
-        if #plan>1 or swap or next(omitted) or outstanding then Wait(1100) end
-        if not current() then return false,'Character changed during the outfit update.' end
-        -- Outfit snapshots refresh asynchronously. Allow two more reads before rejecting any slot.
-        local final
-        local deadline=GetGameTimer()+2300
-        repeat
-            if not current() then return false,'Character changed during verification.' end
-            final=captureSlots()
-            local ready=not swap or final[swap.from]==nil
-            for slot,target in pairs(targets) do
-                if not matches(final[slot],target) then ready=false end
-            end
-            for slot,part in pairs(bodyBaseline) do
-                if not matches(final[slot],part) then ready=false end
-            end
-            if ready then break end
-            Wait(120)
-        until GetGameTimer()>=deadline
-        for slot,target in pairs(targets) do
-            if not matches(final[slot],target) then return failed('The outfit did not stay on.') end
-        end
-        if swap and final[swap.from]~=nil then return failed('Previous top returned. Switch presets.') end
-        for slot,part in pairs(bodyBaseline) do
-            if not matches(final[slot],part) then return failed('The body changed.') end
-        end
-        if swap and wear.top then
-            originals.top={category=swap.to,added=targets[swap.to].hash,variant=targets[swap.to].variant,base=baseline,
-                part=baseline.category==swap.to and baseline.part or {empty=true}}
-        elseif not oldTop and direct and wear.top and originals.top then
-            local top=originals.top
-            local other=pairedTop[top.category]
-            if other and matches(final[top.category],targets[top.category]) and final[other]==nil then
-                if worn[other] and not worn[top.category] and matches(omitted[other],worn[other]) then
-                    top.base={category=other,part=worn[other]}
-                elseif worn[top.category] and worn[other]==nil and not omitted[other] then
-                    top.base={category=top.category,part=worn[top.category]}
-                end
-            end
-        end
-    end
-    if outstanding then
-        local expected={}
-        for slot,part in pairs(outstanding.before) do expected[slot]=part end
-        for slot,part in pairs(targets) do expected[slot]=part end
-        local blocked=differences(expected,captureSlots(),outstanding.category,outstanding.targets)
-        if #blocked>0 then return failed('Still unverified: '..blocked[1]..'. Switch presets.') end
-        outstanding=nil
-    end
-    for name in pairs(resets) do originals[name]=nil end
-    lastAttempt=nil
-    if #plan>0 then changes=#notes>0 and table.concat(notes,'\n') or nil end
-    if changes and BMConfig.debug then return true,'Applied. Check preview. Unreported unrelated items are listed in Part IDs.' end
-    return true
-end
-
--- Keep the model's original hash and variant in this client session only.
--- A saved outfit specifies which wardrobe slots to leave empty on its ped.
-local hiddenLayers={}
-local function layerKey(slot) return ('off:%08X'):format(slot) end
 
 local function wearingNow()
     if type(GetPlayerOutfit)~='function' then return {} end
@@ -1321,7 +619,7 @@ local function wearingNow()
         counts[slot]=(counts[slot] or 0)+1
         if kind or (not anatomy[slot] and not labels[slot]) then
             list[#list+1]={slot=code,id=id,kind=kind,label=known and known.label,
-                removable=direct and kind~=nil and not omitted[slot] and not outstanding}
+                removable=direct and kind~=nil }
         end
     end
     for _,row in ipairs(list) do
@@ -1330,59 +628,6 @@ local function wearingNow()
     return list
 end
 
-local function changeLayer(ped,model,slot,part,remove)
-    local function current() return PlayerPedId()==ped and GetEntityModel(ped)==model end
-    local before=captureSlots()
-    if not current() or not direct or not BMConfig.removable[('%08X'):format(slot)]
-        or anatomy[slot] or omitted[slot] or outstanding or slotOf(part.hash)~=slot then
-        return false,'This layer cannot be changed safely.'
-    end
-    if remove and not matches(before[slot],part) or not remove and before[slot]~=nil then
-        return false,'The layer changed. Refresh Wearing and retry.'
-    end
-    for category,name in pairs(anatomy) do
-        if not before[category] or (bodyBaseline[category] and not matches(before[category],bodyBaseline[category])) then
-            return false,'Cannot verify '..name..'. Wait for the model to load.'
-        end
-    end
-    originalParts=originalParts or reportParts()
-    local ok,reason=writePiece(ped,model,part.hash,part.variant,remove)
-    if not ok then return false,'Cannot change this layer ('..tostring(reason)..').' end
-    local untilTime=GetGameTimer()+(remove and 4200 or 10500)
-    local stable
-    repeat
-        Wait(120)
-        if not current() then return false,'Model changed during outfit edit.' end
-        local after=captureSlots()
-        local reached=remove and after[slot]==nil or not remove and matches(after[slot],part)
-        if reached then
-            if remove then hiddenLayers[slot]=part else hiddenLayers[slot]=nil end
-            local blocked,other=differences(before,after,slot,{})
-            if #blocked==0 and #other==0 then
-                stable=stable or GetGameTimer()
-                if GetGameTimer()-stable>=1100 then return true end
-            else stable=nil end
-        else stable=nil end
-    until GetGameTimer()>untilTime
-    -- Do not commit a removal that changed another slot. Attempt a guarded restore.
-    if remove and current() and captureSlots()[slot]==nil then
-        if writePiece(ped,model,part.hash,part.variant,false) then
-            local deadline=GetGameTimer()+9500
-            repeat
-                Wait(120)
-                if not current() then break end
-                local now=captureSlots()
-                if matches(now[slot],part) then
-                    hiddenLayers[slot]=nil
-                    local blocked,other=differences(before,now,nil,{})
-                    if #blocked==0 and #other==0 then return false,'This also affected another layer. Original restored.' end
-                end
-            until GetGameTimer()>deadline
-        end
-    end
-    lastAttempt=reportParts()
-    return false,'Could not verify the outfit. Reset or switch presets before saving.'
-end
 
 -- Only retire a garment from the same layer. Keep the other layer selected.
 local nativeLayer={
@@ -1395,215 +640,7 @@ local nativeLayer={
     [0xD49A5421]='Eyewear',[0xAA762282]='Eyewear'
 }
 for c in pairs(BMConfig.fullOutfitSlots) do nativeLayer[tonumber(c,16)]='Dress' end
--- Learn additional category pairs only from an actual switch within one
--- catalogue key. Never take off an unknown slot or merge unrelated keys.
-local alternatives={}
-local function prepareLayers(ped,model,pieces,off,preset)
-    local desired,occupied={},{}
-    local separates=pieces.Tank or pieces.top or pieces.Shirts or pieces.Hoodies or pieces.Sweatshirts
-        or pieces.bottom or pieces.Shorts or pieces.Skirts
-    local special=pieces.Dresses and byHash[tonumber(pieces.Dresses,16)]
-    local one=special and special.group=='One-pieces'
-    if special and (separates or (one and pieces.Vests)) then return false,'Conflicting outfit layers.' end
-    for name,id in pairs(pieces) do
-        local hash=type(id)=='string' and tonumber(id,16)
-        local item=hash and byHash[hash]
-        if item then
-            local slot=plannedSlot(hash,item)
-            if editSlot(item,hash)~=name or (item.sex~=0 and item.sex~=(preset.group=='Men' and 1 or 2)) then
-                return false,item.label..' is unavailable for this model.'
-            end
-            if (name=='Bras' and slot~=0xA997270C) or (name=='Briefs' and slot~=0x768BC00A) then
-                return false,item.label..' is unavailable in this underwear slot.'
-            end
-            if item.uniform and (not direct or slot~=tonumber(item.nativeSlot,16)) then
-                return false,item.label..' is unavailable on this client.'
-            end
-            if slot==0 or anatomy[slot] or (cosmeticSlots[name] and slot~=cosmeticSlots[name]) then
-                return false,('%s (%s) has an unsupported slot [%08X].'):format(item.label,id,slot)
-            end
-            if occupied[slot] then return false,occupied[slot]..' and '..item.label..' use the same game slot.' end
-            occupied[slot]=item.label
-            local layer=BMConfig.clothingLayer(item) or nativeLayer[slot] or alternatives[slot]
-            if layer and desired[layer] then return false,'Choose one piece for the '..layer..' layer.' end
-            local old=originals[name]
-            if direct and not item.layer and old and old.category~=slot and not nativeLayer[slot] and
-                not nativeLayer[old.category] and BMConfig.removalSlot(layerKey(slot)) and BMConfig.removalSlot(layerKey(old.category))
-                and (not layer or layer==name) and (not alternatives[old.category] or alternatives[old.category]==name) then
-                alternatives[old.category],alternatives[slot]=name,name
-                layer=name
-            end
-            if layer then desired[layer]=slot end
-        else
-            return false,'Unknown wardrobe piece.'
-        end
-    end
-    if not next(desired) or not direct then return true,nil,false end
-    reader.ready(ped,model)
-    local samePed=owner==ped and ownerModel==model
-    local snapshot=captureSlots()
-    local touched=false
-    local layers={}
-    for slot,layer in pairs(nativeLayer) do layers[slot]=layer end
-    for slot,layer in pairs(alternatives) do layers[slot]=layer end
-    for slot,layer in pairs(layers) do
-        local destination=desired[layer]
-        -- Hide incompatible preset garments as well as edited pieces. Keep
-        -- underwear, jackets, footwear and accessories independent.
-        if desired.Dress and layer~='Dress' and BMConfig.spans(one,layer,slot==0x485EE834 or slot==0xAC641C9A) then
-            destination=desired.Dress
-        elseif layer=='Dress' and (separates or (pieces.Vests and slot~=0xE067789F)) then
-            destination=desired.Base or desired.Tank or desired.Mid or desired.Bottoms or desired.Outer
-        end
-        -- Only use the displacement path if a verified baseline exists.
-        local paired=destination and pairedTop[slot]==destination
-        local previousTop=originals.top
-        local tracked=paired and previousTop and previousTop.category==slot and previousTop.base
-        if paired and hiddenLayers[slot] then off[slot]=true end
-        if (destination and destination~=slot and (not paired or
-            (previousTop and previousTop.category==slot and not tracked)))
-            or (not destination and off[slot]) then
-            off[slot]=true
-            local part=snapshot[slot]
-            if part==false then return false,'Duplicate garments in the '..layer..' layer.' end
-            local previous,record
-            if samePed then
-                for key,old in pairs(originals) do
-                    if old.category==slot then previous,record=key,old break end
-                end
-            end
-            if part then
-                if record and part.hash~=record.added then return false,'The worn layer changed. Refresh Wearing.' end
-                local ok,reason=changeLayer(ped,model,slot,part,true)
-                if not ok then return false,reason end
-                touched=true
-            end
-            if record then
-                -- Preserve only the preset piece for Reset, never the outgoing selection.
-                hiddenLayers[slot]=nil
-                if record.base then
-                    hiddenLayers[record.base.category]=record.base.part
-                    if matches(omitted[record.base.category],record.base.part) then omitted[record.base.category]=nil end
-                elseif not record.part.empty then hiddenLayers[slot]=record.part end
-                originals[previous]=nil
-            end
-        end
-    end
-    return true,nil,touched
-end
 
-local function dressClothes(ped,preset,wear,styles)
-    local model=tonumber(preset.model)
-    if owner~=ped or ownerModel~=model then
-        hiddenLayers,alternatives={},{}
-        dressPieces(ped,preset,{})
-    end
-    if not BMConfig.underwearRemovable then
-        for _,key in ipairs({'Bras','Briefs'}) do
-            if originals[key] and not (wear and wear[key]) then return false,'Underwear removal is disabled.',true end
-        end
-    end
-    local pieces,off={},{}
-    for key,id in pairs(wear or {}) do
-        local slot=BMConfig.removalSlot(key)
-        if slot and id=='off' then off[slot]=true
-        else
-            local hash=type(id)=='string' and tonumber(id,16)
-            local item=hash and byHash[hash]
-            if item and item.group=='Tattoos' then
-                if key~=item.slot and key~='Tattoos' then return false,'Invalid tattoo choice.' end
-                key=editSlot(item,hash)
-                if pieces[key] then return false,'These tattoos share a game slot. Try another placement.' end
-            end
-            pieces[key]=id
-        end
-    end
-    local ready,problem,touched=prepareLayers(ped,model,pieces,off,preset)
-    if not ready then return false,problem end
-    -- Selecting a replacement turns its native slot back on.
-    local replacements={}
-    for name,id in pairs(pieces) do
-        local hash=type(id)=='string' and tonumber(id,16)
-        if hash and byHash[hash] then
-            local slot=slotOf(hash)
-            if off[slot] then off[slot]=nil wear[layerKey(slot)]=nil end
-            -- Keep the exact preset variant for Reset, without flashing it on screen.
-            if hiddenLayers[slot] and direct and (not originals[name] or (name=='top' and pairedTop[slot]==originals[name].category)) and not omitted[slot]
-                and not outstanding and captureSlots()[slot]==nil then
-                replacements[slot]={name=name,part=hiddenLayers[slot]}
-            end
-        end
-    end
-    local function progress(slot,index,total,verb)
-        if inEntry and type(SendNUIMessage)=='function' then
-            SendNUIMessage({type='bmWearProgress',index=index,total=total,verb=verb,
-                slot=BMConfig.removable[('%08X'):format(slot)]})
-        end
-    end
-    local ok,why,unchanged,conflict=dressPieces(ped,preset,pieces,styles)
-    for slot,replacement in pairs(replacements) do
-        local record=originals[replacement.name]
-        if record and record.category==slot and record.part.empty then
-            record.part=replacement.part
-            if replacement.name=='top' and pairedTop[slot] then
-                record.base={category=slot,part=replacement.part}
-            end
-            hiddenLayers[slot]=nil
-        end
-    end
-    if not ok then
-        if conflict then
-            local layers={Base={},Tank={},Mid={},Outer={},Dress={}}
-            for slot,layer in pairs(nativeLayer) do if layers[layer] then layers[layer][layerKey(slot)]='off' end end
-            return false,why,false,layers
-        end
-        return false,why,unchanged and not touched
-    end
-    -- Reset outgoing pieces before restoring defaults that may evict them.
-    local restoring,restored=0,0
-    for slot in pairs(hiddenLayers) do if not off[slot] and not replacements[slot] then restoring=restoring+1 end end
-    for slot,part in pairs(hiddenLayers) do
-        if not off[slot] and not replacements[slot] then
-            restored=restored+1
-            progress(slot,restored,restoring,'Restoring')
-            local now=captureSlots()[slot]
-            if matches(now,part) then hiddenLayers[slot]=nil
-            else
-                local ok,why=changeLayer(ped,model,slot,part,false)
-                if not ok then return false,why end
-                touched=true
-            end
-        end
-    end
-    if next(off) then
-        if not direct then return false,'Removing default layers requires individual clothing support.' end
-        reader.ready(ped,model)
-        local present=captureSlots()
-        for slot in pairs(anatomy) do
-            if not present[slot] then return false,'Wait for the full outfit to load.' end
-        end
-        local removing,removed=0,0
-        for slot in pairs(off) do if present[slot] then removing=removing+1 end end
-        for slot in pairs(off) do
-            local part=present[slot]
-            if part==false then return false,'Duplicate layers cannot be removed safely.' end
-            if part then
-                removed=removed+1
-                progress(slot,removed,removing,'Removing')
-                local changed,reason=changeLayer(ped,model,slot,part,true)
-                if not changed then return false,reason end
-            end
-        end
-        local final=captureSlots()
-        for slot in pairs(off) do
-            if final[slot]~=nil then return false,'An outfit layer returned. Retry or reset.' end
-        end
-    end
-    return true,why
-end
-
--- NPC hair can be part of the original model, outside the selectable catalogue.
--- Only these two native categories can ever be replayed from a saved snapshot.
 local hairSlots={{'Hair',hairSlot},{'Hair colour',0x83BC550A}}
 local function hairSnapshot(parts)
     local result={}
@@ -1614,91 +651,7 @@ local function hairSnapshot(parts)
     return next(result) and result or nil
 end
 
-local function dress(ped,preset,wear,savedHair,styles,replay)
-    if not direct or type(GetPlayerOutfit)~='function' then return dressClothes(ped,preset,wear,styles) end
-    local model=tonumber(preset.model)
-    reader.ready(ped,model)
-    local function current() return PlayerPedId()==ped and GetEntityModel(ped)==model end
-    if not current() then return false,'The character changed.' end
-    local before=captureSlots()
-    if next(wear or {}) or savedHair then
-        local deadline=GetGameTimer()+2250
-        repeat
-            local ready=true
-            for slot in pairs(anatomy) do if not before[slot] then ready=false break end end
-            if ready then break end
-            Wait(120)
-            if not current() then return false,'Character changed while loading.' end
-            before=captureSlots()
-        until GetGameTimer()>=deadline
-    end
-    local natural=hairSnapshot(before) or {}
-    for _,pair in ipairs(hairSlots) do
-        local name=pair[1]
-        if owner==ped and ownerModel==model and originals[name] then natural[name]=nil end
-    end
-    -- A saved optional badge may be unavailable after a client change.
-    local badge=wear and type(wear.Badge)=='string' and byHash[tonumber(wear.Badge,16)]
-    local skipBadge=badge and badge.slot=='Badge' and badge.uniform=='police'
-        and slotOf(tonumber(wear.Badge,16))~=tonumber(badge.nativeSlot,16)
-    if skipBadge then wear.Badge=nil end
-    local ok,msg,unchanged,conflict=dressClothes(ped,preset,wear,styles)
-    if not ok then return ok,msg,unchanged,conflict end
-    local after=captureSlots()
-    for _,pair in ipairs(hairSlots) do
-        local name,slot=pair[1],pair[2]
-        local encoded=(savedHair or {})[name] or natural[name]
-        if not (wear and wear[name]) and type(encoded)=='string' and #encoded==16 and encoded:match('^%x+$')
-            and after[slot]~=false and after[hatSlot]==nil and after[0x119F1244]==nil then
-            local wanted={hash=tonumber(encoded:sub(1,8),16),variant=tonumber(encoded:sub(9),16)}
-            if (not after[slot] or (savedHair and savedHair[name])) and not matches(after[slot],wanted) and slotOf(wanted.hash)==slot then
-                -- Wait for a second snapshot before repairing a dropped default.
-                if not after[slot] then Wait(1100) after=captureSlots() end
-                if not current() then return false,'Character changed during hair restore.' end
-                if not matches(after[slot],wanted) and after[slot]~=false and after[hatSlot]==nil and after[0x119F1244]==nil then
-                    for key in pairs(anatomy) do
-                        if not after[key] or not matches(after[key],before[key]) then return false,'Cannot verify the body for hair restore.' end
-                    end
-                    local previous=after
-                    if not writePiece(ped,model,wanted.hash,wanted.variant,false) then return false,'Hair restore was refused.' end
-                    local deadline=GetGameTimer()+10000
-                    repeat
-                        Wait(120)
-                        if not current() then return false,'Character changed during hair restore.' end
-                        after=captureSlots()
-                        local blocked,other=differences(previous,after,slot,{})
-                        if matches(after[slot],wanted) and #blocked==0 and #other==0 then break end
-                    until GetGameTimer()>=deadline
-                    local blocked,other=differences(previous,after,slot,{})
-                    if not matches(after[slot],wanted) or #blocked>0 or #other>0 then return false,'Could not verify hair and outfit together.' end
-                    omitted[slot]=nil
-                end
-            end
-        end
-    end
-    -- Cosmetic swaps already passed per-piece verification. Keep the
-    -- model's existing hair and outfit intact. Replay saved variants only
-    -- when restoring a look, never force a rebuild for a beard or tint.
-    if replay and not reader.hasNpc(wear) and BMConfig.clothingAfterEntry~='inventory' then
-        local result,warning=restoreStyles(ped,model,styles,after)
-        if not result then return false,warning end
-        after,msg=result,warning or msg
-    end
-    -- An accessory can displace a previously confirmed piece. Verify the
-    -- complete selection before the UI can autosave a partial uniform.
-    for _,id in pairs(wear or {}) do
-        local item=byHash[tonumber(id,16)]
-        if item and item.uniform then
-            local part=after[tonumber(item.nativeSlot,16)]
-            if not matches(part,{hash=tonumber(id,16),variant=tonumber(item.uniformVariant,16)}) then
-                lastAttempt=nil
-                return false,'Could not verify '..item.label..' on this character.'
-            end
-        end
-    end
-    if skipBadge then msg=msg or 'Badge unavailable. Your other clothes are unchanged.' end
-    return true,msg,nil,nil,hairSnapshot(after),readStyles(after)
-end
+
 
 -- Only copy a style read from a local story ped. Combat-style hashes for
 -- AI behaviour do not identify a player's unarmed animation set.
@@ -1768,7 +721,7 @@ function brawl.capture(ped)
                 print('[bm_appearance] Voice unstable on '..brawl.refs[group].name..', keeping NPC voice')
             else
                 brawl.voices[group]=voice
-                BMStores.trace(('[bm_appearance] Voice captured %s %08X'):format(brawl.refs[group].name,voice))
+
             end
         end
     end
@@ -1776,7 +729,7 @@ function brawl.capture(ped)
     local ok,hash=pcall(brawl.read,ped)
     if not ok or not hash or hash==0 or hash==0xffffffff or hash==0x802C604D then return end
     brawl.styles[group]=hash
-    BMStores.trace(('[bm_appearance] Brawl captured %s %08X'):format(brawl.refs[group].name,hash))
+
 end
 
 function brawl.apply()
@@ -1867,17 +820,15 @@ local function applyPed(preset)
         if not SetPlayerModel(PlayerId(), preset.model) then
             return nil, 'The game is still changing your model. Try again.'
         end
-        originals,owner,ownerModel={},nil,nil
-        originalParts,lastAttempt=nil,nil
+
         deadline = GetGameTimer() + 12000
         while GetPlayerModelChangeState() == 1 and GetGameTimer() < deadline do Wait(50) end
         ped = PlayerPedId()
         if GetPlayerModelChangeState() ~= 2 or ped == 0 or GetEntityModel(ped) ~= model then
             return nil, 'The game could not apply this preset. Try another appearance.'
         end
-        reader.reset(ped,model)
-        reader.sample=nil
-        changedAt=GetGameTimer()
+
+            changedAt=GetGameTimer()
     end
     if inEntry then hold(ped) end
     if pedMenu and pedMenu.ped~=ped then
@@ -2155,8 +1106,8 @@ local function selectorReady()
     lastPed = ped
     if settled and collision and not loading and faded then
         stableAt = stableAt or now
-        if now - stableAt >= 1200 then
-            BMStores.trace('[bm_appearance] World ready, opening character selection')
+        if now - stableAt >= 2700 then
+
             return true
         end
     else
@@ -2225,120 +1176,232 @@ local function shape(ped,values)
     local ok,result,available=pcall(applyShape,ped,values)
     return ok and result==true,ok and available or nil
 end
--- Stand-ins are local CreatePed entities only. Never pass one to player outfit or ownership code.
+-- Stand-ins are private CreatePed entities and never enter character ownership or saves.
+-- The owner is the player entity. Roster keys persist across camera changes.
 warm.extras={}
 function warm.removeExtra(key)
-    local item=warm.extras[key]
+    local record=warm.extras[key]
     warm.extras[key]=nil
-    if item and item.ped and item.ped~=PlayerPedId() and DoesEntityExist(item.ped) then
-        pcall(DeletePed,item.ped)
+    local p=record and record.ped
+    if p and p~=PlayerPedId() and DoesEntityExist(p) and GetEntityModel(p)==tonumber(record.model) then
+        pcall(DeletePed,p)
     end
 end
 function warm.clearWall()
-    for key in pairs(warm.extras) do warm.removeExtra(key) end
-    warm.previous,warm.owner,warm.signature,warm.middle=nil,nil,nil,nil
+    warm.restoreControl(true)
+    warm.owner,warm.signature,warm.middle,warm.previous=nil,nil,nil,nil
+    for id in pairs(warm.extras) do warm.removeExtra(id) end
 end
-function warm.wallSite(i)
-    local s=BMConfig.selector
-    local d=(1-i)*(s.spacing or 1.15)
-    return {wall=true,fixed=true,exact=true,heading=s.heading,scenario=s.scenario,
-        x=s.x+d*math.cos(s.heading),y=s.y+d*math.sin(s.heading),z=s.z}
+function warm.wallSite(n)
+    local wall=BMConfig.selector
+    local offset=(n-1)*(wall.spacing or 1.15)
+    return {x=wall.x-math.cos(wall.heading)*offset,y=wall.y-math.sin(wall.heading)*offset,
+        z=wall.z,heading=wall.heading,scenario=wall.scenario,wall=true,exact=true,fixed=true}
 end
-function warm.layoutKey(data)
-    local keys={}
-    for i,r in ipairs(data.lineup or {}) do keys[i]=r.key end
-    return table.concat(keys,'|')
+function warm.layoutKey(request)
+    local signature={}
+    for _,candidate in ipairs(request.lineup or {}) do
+        signature[#signature+1]=candidate.key
+    end
+    return table.concat(signature,'|')
 end
-function warm.arrange(data)
-    local list=type(data.lineup)=='table' and data.lineup or {}
-    local total=math.min(#list,tonumber(BMConfig.maxCharacters) or 5,32)
-    local selected,others=nil,{}
-    for i=1,total do
-        local r=list[i]
-        if type(r)=='table' and type(r.key)=='string' then
-            local site=warm.wallSite(i)
-            if r.key==data.wallKey then selected=site
-            else
-                local preset=BMConfig.find(BMConfig.presets,r.preset)
-                if preset then others[r.key]={site=site,model=preset.model,body=r.body} end
-            end
+function warm.arrange(request)
+    local wanted={}
+    local n=0
+    local seat
+    for _,record in ipairs(request.lineup or {}) do
+        if n>=math.min(32,BMConfig.maxCharacters or 5) then break end
+        local preset=BMConfig.find(BMConfig.presets,record.preset)
+        if preset and type(record.key)=='string' then
+            n=n+1
+            if record.key==request.wallKey then seat=n
+            else wanted[record.key]={index=n,model=preset.model,site=warm.wallSite(n),body=record.body,look=record,preset=preset} end
         end
     end
-    for k,v in pairs(warm.extras) do
-        local nextItem=others[k]
-        if not nextItem or nextItem.site.y~=v.site.y or (v.ped and not DoesEntityExist(v.ped)) then warm.removeExtra(k) end
+    for id,entry in pairs(warm.extras) do
+        local nextSeat=wanted[id]
+        if not nextSeat or nextSeat.index~=entry.index or nextSeat.model~=entry.model
+            or (entry.ped and not DoesEntityExist(entry.ped)) then warm.removeExtra(id) end
     end
-    warm.owner={key=data.wallKey,site=selected or warm.wallSite(1)}
-    warm.signature=warm.layoutKey(data)
-    warm.middle=total>1 and warm.wallSite((total+1)/2) or nil
-    if warm.middle then warm.middle.radius=(total-1)*(BMConfig.selector.spacing or 1.15)/2 end
-    return warm.owner.site,others
+    warm.signature=warm.layoutKey(request)
+    warm.owner={key=request.wallKey,site=warm.wallSite(seat or 1)}
+    warm.middle=n>1 and {radius=(n-1)*.5*(BMConfig.selector.spacing or 1.15)} or nil
+    return warm.owner.site,wanted
 end
--- Match VI:MP's remote ped setup. CreatePed may return a hidden or alpha-zero ped.
-function warm.showExtra(item)
-    local ped=item and item.ped
-    if not ped or ped==PlayerPedId() or not DoesEntityExist(ped) then return false end
-    if SetEntityVisible then pcall(SetEntityVisible,ped,true) end
-    if SetEntityAlpha then pcall(SetEntityAlpha,ped,255,false) end
-    return not warm.visibilityWarning(ped)
+function warm.showExtra(entry)
+    local entity=entry and entry.ped
+    if not entity or entity==PlayerPedId() or not DoesEntityExist(entity)
+        or GetEntityModel(entity)~=tonumber(entry.model) then return false end
+    if SetEntityVisible then SetEntityVisible(entity,true) end
+    if SetEntityAlpha then SetEntityAlpha(entity,255,false) end
+    return not warm.visibilityWarning(entity)
 end
-function warm.populate(others)
-    if CreatePed and DeletePed then
-        for key,item in pairs(others) do
-            if not warm.extras[key] then
-                warm.extras[key]=item
-                CreateThread(function()
-                    if warm.extras[key]~=item then return end
-                    local s=item.site
-                    local ok,ped=pcall(CreatePed,4,item.model,s.x,s.y,s.z,s.heading,false,false)
-                    if not ok or not ped or ped==0 or ped==PlayerPedId() then
-                        if warm.extras[key]==item then warm.extras[key]=nil end
-                        return
-                    end
-                    if warm.extras[key]~=item then pcall(DeletePed,ped) return end
-                    item.ped=ped
-                    warm.showExtra(item)
-                    local ready=pcall(function()
-                        FreezeEntityPosition(ped,true)
-                        pcall(SetEntityInvincible,ped,true)
-                        if SetBlockingOfNonTemporaryEvents then pcall(SetBlockingOfNonTemporaryEvents,ped,true) end
-                        if SetPedCanRagdoll then pcall(SetPedCanRagdoll,ped,false) end
-                        SetEntityCoordsNoOffset(ped,vector3(s.x,s.y,s.z),false,false,false,-1.0)
-                        SetEntityHeading(ped,s.heading)
-                        shape(ped,item.body or {})
-                        if s.scenario and TaskStartScenarioInPlaceHash then
-                            pcall(TaskStartScenarioInPlaceHash,ped,s.scenario,-1,true,false,0,false)
-                        end
-                        warm.showExtra(item)
-                    end)
-                    if not ready and warm.extras[key]==item then warm.removeExtra(key) end
+function warm.populate(wanted)
+    if not CreatePed or not DeletePed then return end
+    local waiting=0
+    local function launch(id,record)
+        local pos=record.site
+        for attempt=1,2 do
+            if warm.extras[id]~=record or not opened or not inEntry then return end
+            local ok,p=pcall(CreatePed,4,record.model,pos.x,pos.y,pos.z,pos.heading,false,false)
+            if ok and p and p~=0 and p~=PlayerPedId() then
+                record.ped=p
+                if warm.extras[id]~=record then pcall(DeletePed,p) return end
+                FreezeEntityPosition(p,true)
+                if SetEntityInvincible then SetEntityInvincible(p,true) end
+                if SetBlockingOfNonTemporaryEvents then SetBlockingOfNonTemporaryEvents(p,true) end
+                if SetPedCanRagdoll then SetPedCanRagdoll(p,false) end
+                SetEntityCoordsNoOffset(p,vector3(pos.x,pos.y,pos.z),false,false,false,-1.0)
+                SetEntityHeading(p,pos.heading)
+                shape(p,record.body or {})
+                warm.leanAt(p,pos)
+                warm.showExtra(record)
+                return true
+            end
+            Wait(160)
+        end
+    end
+    for id,record in pairs(wanted) do
+        if not warm.extras[id] then
+            waiting=waiting+1
+            warm.extras[id]=record
+            CreateThread(function()
+                local ran,placed=pcall(launch,id,record)
+                if warm.extras[id]==record and not (ran and placed) then warm.removeExtra(id) end
+                waiting=waiting-1
+            end)
+        end
+    end
+    local timeout=GetGameTimer()+5000
+    while waiting>0 and opened and inEntry and GetGameTimer()<timeout do Wait(25) end
+end
+-- VI:MP only exposes outfit streaming for the controlled ped. Borrow one local
+-- actor at a time while the private selector is covered. Never change models here.
+function warm.take(p)
+    if not DoesEntityExist(p) then return false end
+    Citizen.InvokeNative(0x0AB768C90340657C,GetPlayerIndex(),p,true,false,false)
+    for i=1,30 do
+        Wait(50)
+        if PlayerPedId()==p then return true end
+    end
+    return false
+end
+function warm.restoreControl(stop)
+    local loan=warm.loan
+    if not loan then return true end
+    loan.cancelled=true
+    for attempt=1,2 do
+        if PlayerPedId()==loan.owner then break end
+        if PlayerPedId()~=loan.actor or not DoesEntityExist(loan.owner)
+            or GetEntityModel(loan.owner)~=loan.model then return false end
+        if stop then
+            pcall(Citizen.InvokeNative,0x0AB768C90340657C,GetPlayerIndex(),loan.owner,true,false,false)
+            break
+        end
+        pcall(warm.take,loan.owner)
+    end
+    if PlayerPedId()~=loan.owner then return false end
+    warm.loan=nil
+    return true
+end
+function warm.dressWall(owner)
+    if not BMConfig.wallOutfits then return true end
+    local epoch,replace=generation,{}
+    local deadline=GetGameTimer()+4000
+    local function active()
+        return generation==epoch and opened and inEntry and staging and warm.rosterView and warm.loadingRoster and not pedMenu
+    end
+    for _,entry in pairs(warm.extras) do entry.failed=not entry.dressed end
+    for id,r in pairs(warm.extras) do
+        if not active() or PlayerPedId()~=owner then return false end
+        local actor=r.ped
+        if not r.dressed then
+            local status='skipped'
+            if actor and actor~=owner and DoesEntityExist(actor) and GetEntityModel(actor)==tonumber(r.model)
+                and Citizen and Citizen.InvokeNative and GetPlayerIndex and GetGameTimer()<deadline
+                and BMOutfit.validate(r.look.outfit,r.model,r.look.wear,r.look.styles) then
+                local loan={owner=owner,model=GetEntityModel(owner),actor=actor}
+                warm.loan=loan
+                local function valid()
+                    return warm.loan==loan and not loan.cancelled and active() and warm.extras[id]==r
+                        and r.ped==actor and PlayerPedId()==actor and GetGameTimer()<deadline
+                end
+                local ok,result=pcall(function()
+                    ClearPedTasksImmediately(actor,false,false)
+                    if not warm.take(actor) or not valid() then return 'transfer' end
+                    local actual=BMOutfit.replay(actor,r.preset,r.look,valid)
+                    if not actual or not valid() then return 'replay' end
+                    shape(actor,r.body or {})
+                    Wait(150)
+                    if valid() and BMOutfit.checkSpawn(actor,r.preset,r.look,valid) and valid() then return 'matched' end
+                    return 'verify'
                 end)
+                local back=warm.restoreControl()
+                BMOutfit.issue=nil
+                status=ok and result or 'exception'
+                if not back then status='return' end
+                if not back or not active() or warm.extras[id]~=r then
+                    TriggerServerEvent('bm_appearance:wallSample',r.index,status)
+                    return false
+                end
+                hold(owner)
+                if status~='matched' and status~='transfer' then
+                    -- A cancelled job can leave a half-dressed actor. Replace it with
+                    -- a clean stand-in and promote this seat on the next click.
+                    replace[id]=r
+                elseif DoesEntityExist(actor) and GetEntityModel(actor)==tonumber(r.model) then
+                    local pos=r.site
+                    FreezeEntityPosition(actor,true)
+                    SetEntityCoordsNoOffset(actor,vector3(pos.x,pos.y,pos.z),false,false,false,-1.0)
+                    warm.leanAt(actor,pos)
+                    r.dressed=status=='matched' and warm.showExtra(r)
+                    r.failed=not r.dressed
+                end
             end
+            TriggerServerEvent('bm_appearance:wallSample',r.index,status)
         end
     end
-    local untilMs=GetGameTimer()+5000
-    while opened and inEntry and GetGameTimer()<untilMs do
-        local pending=false
-        for _,item in pairs(warm.extras) do if not item.ped then pending=true break end end
-        if not pending then break end
-        Wait(25)
+    if next(replace) and active() then
+        for id,r in pairs(replace) do
+            warm.removeExtra(id)
+            r.ped=nil
+        end
+        warm.populate(replace)
     end
+    return active() and PlayerPedId()==owner
+end
+
+-- Only check freshly placed seats. A camera pan can legitimately leave other seats off screen.
+function warm.wallProblem(data,preset)
+    local function present(p,model,site)
+        if not site or warm.visibilityWarning(p) or GetEntityModel(p)~=tonumber(model) then return false end
+        local at=GetEntityCoords(p,false)
+        return at and math.abs(at.x-site.x)<1.5 and math.abs(at.y-site.y)<1.5 and math.abs(at.z-site.z)<2
+    end
+    if not warm.owner or not present(PlayerPedId(),preset.model,warm.owner.site) then return 'absent' end
+    for _,row in ipairs(data.lineup or {}) do
+        if row.key~=data.wallKey then
+            local r=warm.extras[row.key]
+            if not r or not present(r.ped,r.model,r.site) then return 'absent' end
+        end
+    end
+    if data.outfit and not data.loadedAppearance then return 'outfit' end
 end
 function warm.pan()
-    local a,b=warm.previous,appliedLens
+    local from,to,cam=warm.previous,appliedLens,camera
     warm.previous=nil
-    if not a or not b or a==b then return end
-    local duration=math.min(1200,BMConfig.selector.panMs or 480)
-    local start=GetGameTimer()
-    while duration>0 and camera and opened and inEntry do
+    if not from or not to or not cam then return end
+    local start,duration=GetGameTimer(),math.max(1,math.min(BMConfig.selector.panMs or 480,1200))
+    while cam==camera and opened and inEntry and DoesCamExist(cam) do
         local t=math.min(1,math.max(0,(GetGameTimer()-start)/duration))
-        local f=t*t*(3-2*t)
-        local function blend(x,y) return x+(y-x)*f end
-        local tx,ty,tz=blend(a.tx,b.tx),blend(a.ty,b.ty),blend(a.tz,b.tz)
-        SetCamCoord(camera,vector3(tx+blend(a.x*a.distance,b.x*b.distance),ty+blend(a.y*a.distance,b.y*b.distance),tz),false)
-        PointCamAtCoord(camera,vector3(tx,ty,tz))
-        SetCamFov(camera,blend(a.fov or 42,b.fov or 42))
-        if t>=1 then break end
+        local f=t*t*t*(10-15*t+6*t*t)
+        local function lerp(a,b) return a+f*(b-a) end
+        local u,v,w=lerp(from.tx,to.tx),lerp(from.ty,to.ty),lerp(from.tz,to.tz)
+        SetCamCoord(cam,vector3(u+lerp(from.x*from.distance,to.x*to.distance),
+            v+lerp(from.y*from.distance,to.y*to.distance),w),false)
+        PointCamAtCoord(cam,vector3(u,v,w))
+        SetCamFov(cam,lerp(from.fov or 42,to.fov or 42))
+        if t==1 then return end
         Wait(0)
     end
 end
@@ -2386,41 +1449,7 @@ CreateThread(function()
     end
 end)
 
--- Local annotations only. No outfit writes, permission changes or server events.
-local wardrobeBuild = '1.0.2.1' -- Custom loader target. Change when testing another build.
-local noteKey = 'wardrobe:review:v1:'..wardrobeBuild
-local ratings = {fits=true, missing=true, clips=true, unsure=true}
-local function readNotes(key)
-    local ok, value = pcall(function() return json.decode(GetResourceKvpString(key) or '{}') end)
-    if ok and type(value)=='table' then return value end
-    return {}
-end
-RegisterNUICallback('wardrobeNotes', function(data, reply)
-    if not inEntry or type(data)~='table' then return reply({ok=false}) end
-    if data.op=='read' then
-        return reply({ok=true,build=wardrobeBuild,reviews=readNotes(noteKey)})
-    end
-    local id=data.id
-    local item=type(id)=='string' and #id==8 and byHash[tonumber(id,16)]
-    if not item or item.id~=id then return reply({ok=false}) end
-    local key,field,value
-    if BMConfig.debug and data.op=='rate' and (ratings[data.value] or data.value=='clear') then
-        local preset=BMConfig.find(BMConfig.presets,data.preset)
-        if not preset then return reply({ok=false}) end
-        local sex=preset.group=='Men' and 1 or 2
-        if item.sex~=0 and item.sex~=sex then return reply({ok=false}) end
-        -- Local fit notes refer to the catalogue colourway, not a private saved outfit.
-        key,field=noteKey,sex..':'..id..':0'
-        if data.value~='clear' then value={rating=data.value,preset=preset.id} end
-    else
-        return reply({ok=false})
-    end
-    local notes=readNotes(key)
-    notes[field]=value
-    local encoded=json.encode(notes)
-    SetResourceKvp(key,encoded)
-    reply({ok=GetResourceKvpString(key)==encoded})
-end)
+
 
 -- Query metadata only. Never stream the whole list into the world.
 local scanning, scanned = false, false
@@ -2484,9 +1513,9 @@ RegisterNUICallback('characterInterface', function(data, reply)
     brawl.capture(PlayerPedId())
     focus(true)
     bodyReady=probeBody()
-    reply({ok = true, settings={debug=BMConfig.debug,maxCharacters=BMConfig.maxCharacters,accent=BMConfig.accent,background=BMConfig.background,
+    reply({ok = true, joinCover=VimpIsLoadingScreenShown and VimpIsLoadingScreenShown() or false, settings={maxCharacters=BMConfig.maxCharacters,accent=BMConfig.accent,background=BMConfig.background,
         serverLogo=BMConfig.serverLogo,serverName=BMConfig.serverName,spawnSelector=BMConfig.spawnSelector,combinedSelector=BMConfig.combinedSelector,lastLocation=BMConfig.lastLocation,allowReEdit=BMConfig.allowReEdit,
-        showDescription=BMConfig.showDescription,categories=BMConfig.categories}, notesEnabled=type(GetResourceKvpString)=='function' and type(SetResourceKvp)=='function', bodyReady=bodyReady, bodyMode=bodyMode, underwearRemovable=BMConfig.underwearRemovable, fastLoad=BMOutfit and BMOutfit.enabled() and BMConfig.fastLoad==true and type(GetPlayerOutfitNow)=='function' and type(SetPlayerOutfit)=='function', wardrobe=wardrobe, savedPieces=BMConfig.npcPieces, wardrobeError=wardrobeError, presets = BMConfig.presets, spawns = BMConfig.spawns})
+        showDescription=BMConfig.showDescription,categories=BMConfig.categories}, bodyReady=bodyReady, bodyMode=bodyMode, underwearRemovable=BMConfig.underwearRemovable, fastLoad=BMOutfit and BMOutfit.enabled() and BMConfig.fastLoad==true and type(GetPlayerOutfitNow)=='function' and type(SetPlayerOutfit)=='function', wardrobe=wardrobe, savedPieces=BMConfig.npcPieces, wardrobeError=wardrobeError, presets = BMConfig.presets, spawns = BMConfig.spawns})
 end)
 
 -- External wardrobes own garments after the initial stage. Do not pass
@@ -2514,109 +1543,68 @@ function reader.hasNpc(wear)
     return false
 end
 
-function reader.restoreSavedLook(ped,preset,wear,hair,styles,valid)
-    if not reader.hasNpc(wear) then return dress(ped,preset,wear,hair,styles,true) end
-    local model=tonumber(preset.model)
-    local function current()
-        return PlayerPedId()==ped and GetEntityModel(ped)==model and (not valid or valid())
-    end
-    -- Invalidate the editor reset baseline. It may belong to a preset outfit or another character.
-    owner,ownerModel=nil,nil
-    reader.sample,reader.untilTime=nil,nil
-    reader.ready(ped,model)
-    if not current() then return false,'Character changed.' end
-    if not direct then return true,'Clothing support unavailable. Your saved outfit is unchanged.' end
-    local ok,result,reason=pcall(BMStores.restoreTravelLook,{
-        current=current,body=anatomy,live=reader.live,bridge=reader.bridge,slot=plannedSlot,
-        variant=variantFor,write=applyItem,catalogue=byHash,matches=matches,hairSlots=hairSlots
-    },ped,preset,wear,styles,hair)
-    if not current() then return false,'Character changed.' end
-    if not ok then
-        print('[BM3] Saved outfit deferred: '..tostring(result))
-        return true,'Clothing could not finish loading. Your saved outfit is unchanged.'
-    end
-    return result,reason
-end
 
 if BMOutfit then
     BMOutfit.reader,BMOutfit.catalogue=reader,byHash
-    BMOutfit.layers,BMOutfit.pairs,BMOutfit.slot=nativeLayer,pairedTop,plannedSlot
+    BMOutfit.layers,BMOutfit.pairs,BMOutfit.slot=nativeLayer,{},plannedSlot
     BMOutfit.hair,BMOutfit.styles,BMOutfit.index=hairSnapshot,readStyles,slots
 end
+
 function reader.useSnapshots()
-    return BMOutfit and BMOutfit.enabled() and BMConfig.fastLoad==true and GetPlayerOutfitNow and SetPlayerOutfit
-end
-function reader.resetEdit()
-    owner,ownerModel,originalParts,lastAttempt=nil,nil,nil,nil
-    originals,omitted,hiddenLayers,alternatives,bodyBaseline={},{},{},{},{}
-    outstanding,changes,hairHat,reader.sample=nil,nil,nil,nil
+    return BMOutfit.enabled() and type(GetPlayerOutfitNow)=='function'
 end
 function reader.loadLook(ped,preset,data,valid)
-    if reader.useSnapshots() then
-        reader.resetEdit()
-        local ok,o=pcall(BMOutfit.replay,ped,preset,data,valid)
-        if ok and o then
-            changedAt=nil
-            return true,nil,o
-        end
-        if not ok then print('[BM3] Snapshot unavailable, falling back') end
-        if PlayerPedId()~=ped or GetEntityModel(ped)~=tonumber(preset.model) or (valid and not valid()) then
-            return false,'Character changed.'
-        end
-    end
-    return reader.restoreSavedLook(ped,preset,data.wear,data.hair or nil,data.styles or nil,valid)
+    reader.ready(ped,tonumber(preset.model))
+    local o=BMOutfit.replay(ped,preset,data,valid)
+    if not o then return false,'The full character could not load. Your saved outfit is unchanged.' end
+    return true,nil,o
 end
-function reader.sceneLook(ped,preset,data,loading,sameModel)
-    local fast=reader.useSnapshots()
-    local start=loading or data.reposition or not sameModel
-    if start then BMOutfit.clear() end
-    if fast and start then reader.resetEdit() end
-    if fast and not start then
-        local ok,msg,unchanged,layers,hair,styles=BMOutfit.edit(ped,preset,data)
-        if ok~=nil then return ok,msg,unchanged,layers,hair,styles end
-        reader.resetEdit()
+function reader.restoreSavedLook(p,preset,wear,hair,styles,valid)
+    return reader.loadLook(p,preset,{wear=wear,hair=hair,styles=styles},valid)
+end
+function reader.sceneLook(p,preset,data,loading,same)
+    data.loadedAppearance=nil
+    local epoch=generation
+    local function owns() return staging and generation==epoch and PlayerPedId()==p end
+    if same and not loading and not data.reposition then
+        local ok,why,intact,layers,hair,styles=BMOutfit.edit(p,preset,data)
+        if ok~=nil then return ok,why,intact,layers,hair,styles end
     end
-    local ok,msg,snapshot,unchanged,layers,hair,styles
-    if fast and data.reloadModel and not sameModel and not loading and not pedMenu then
-        reader.ready(ped,tonumber(preset.model))
-        local fresh=BMOutfit.capture(ped,preset.model)
-        if not fresh then return false,'Could not read the fresh model. Reopen character selection.' end
-        BMOutfit.begin(ped,preset,{wear={}},fresh)
-        -- Use the new model's anatomy. Only restore selected garments.
-        return BMOutfit.edit(ped,preset,data)
-    elseif loading or fast then
-        ok,msg,snapshot=reader.loadLook(ped,preset,data)
-    else
-        ok,msg,unchanged,layers,hair,styles=dress(ped,preset,data.wear,data.hair or nil,data.styles or nil,data.reposition or data.restoreStyles)
-    end
-    if ok and ((fast and not loading) or (data.action=='stage' and not data.outfit and not msg)) then
-        snapshot=snapshot or BMOutfit.capture(ped,preset.model)
-        if data.action=='stage' then
-            BMOutfit.staged={ticket=data.ticket,outfit=snapshot}
-        else
-            local capturedHair,capturedStyles=BMOutfit.begin(ped,preset,data,snapshot)
-            hair,styles=capturedHair or hair,capturedStyles or styles
+    BMOutfit.clear()
+    local ok,why,live=reader.loadLook(p,preset,data,owns)
+    if not ok and data.action=='preview' and data.reposition and owns() then
+        BMOutfit.report(loading and 'wall' or 'editor',preset,data)
+        if loading then
+            return true,'Saved clothing unavailable. Preview only.'
+        end
+        -- Let the player recover from a bad save without committing a fallback.
+        live=BMOutfit.capture(p,preset.model,owns)
+        if live and owns() then
+            data.wear={}
+            local hair,styles=BMOutfit.begin(p,preset,data,live)
+            return true,'Showing the current outfit. Finish replaces your saved look.',nil,nil,hair,styles
         end
     end
-    if fast and data.action=='stage' then
-        local target=BMOutfit.validate(data.outfit,preset.model,data.wear,data.styles) or snapshot
-        BMOutfit.entryComponents={ticket=data.ticket,seen=BMOutfit.stageComponents(target)}
+    if not ok or not owns() then return false,why or 'Selection changed.' end
+    if loading then data.loadedAppearance=live end
+    if data.action=='stage' then
+        BMOutfit.staged={ticket=data.ticket,outfit=live}
+        BMOutfit.entryComponents={ticket=data.ticket,seen=BMOutfit.stageComponents(live)}
+    elseif not loading then
+        local hair,styles=BMOutfit.begin(p,preset,data,live)
+        return true,nil,nil,nil,hair,styles
     end
-    return ok,msg,unchanged,layers,hair,styles
+    return true
 end
 local function restoreAppearance(ped,preset)
     local look=currentLook
     if BMConfig.clothingAfterEntry~='external' and BMConfig.clothingAfterEntry~='inventory' then
         local ok,done,msg=pcall(reader.loadLook,ped,preset,look,function()return activeTicket and currentLook==look end)
-        if reader.useSnapshots() and (not ok or not done) and activeTicket and currentLook==look
-            and PlayerPedId()==ped and GetEntityModel(ped)==tonumber(preset.model) then
-            print('[BM3] Respawn clothing deferred: '..tostring(ok and msg or done))
-            return true
-        end
+
         if not ok then return false,'Could not restore appearance.' end
         return done,msg
     end
-    owner,ownerModel=nil,nil
+
     if not direct or type(GetPlayerOutfit)~='function' then return true end
     local model=tonumber(preset.model)
     local cosmetics={'Hair','Hair colour','Facial hair','Beard colour','Brows','Chest hair','Makeup','Nails','Tattoos'}
@@ -2646,7 +1634,7 @@ local function restoreAppearance(ped,preset)
             local part={hash=hash,variant=variant}
             if parts[slot]~=false and not matches(parts[slot],part) and
                 not (i<=2 and (parts[hatSlot] or parts[0x119F1244])) then
-                if writePiece(ped,model,hash,variant,false) then
+                if SetPlayerOutfitPiece(hash,variant,false) then
                     local untilTime=GetGameTimer()+8500
                     repeat
                         Wait(150)
@@ -2711,153 +1699,32 @@ RegisterNetEvent('bm_appearance:pedMenu',function(ticket,id,row,rules)
 end)
 
 RegisterNUICallback('arrivalReady', function(_, reply)
-    reply({ok=opened})
     if opened then TriggerEvent('bm_appearance:interfaceReady') end
+    CreateThread(function()
+        -- Let the loading resource finish its own fade. A missing listener must never trap the UI.
+        for i=1,30 do
+            if not opened or not VimpIsLoadingScreenShown or not VimpIsLoadingScreenShown() then break end
+            Wait(100)
+        end
+        reply({ok=opened})
+    end)
 end)
 
 RegisterNUICallback('characterScene', function(data, reply)
     if not opened or not inEntry or type(data) ~= 'table' or staging then return reply({ok = false}) end
+    if warm.loan and not warm.restoreControl(true) then return reply({ok=false,error='Selector control unavailable.'}) end
     local action = data.action
-    if not BMConfig.debug and (action=='inspectLook' or action=='parts' or action=='repairTop') then
-        return reply({ok=false,error='Debug mode is disabled.'})
-    end
+
     if action=='body' then
         return reply({ok=bodyReady and shape(PlayerPedId(),data.body)})
     end
-    if action=='repairTop' then
-        local item=type(data.id)=='string' and byHash[tonumber(data.id,16)]
-        local preset=BMConfig.find(BMConfig.presets,data.preset)
-        local ped=PlayerPedId()
-        if not direct or not item or not preset or GetEntityModel(ped)~=tonumber(preset.model)
-            or not ({Tank=true,top=true,Shirts=true,Hoodies=true,outer=true,Sweatshirts=true,Vests=true})[item.slot] then
-            return reply({ok=false,error='Select a worn upper garment on a compatible client.'})
-        end
-        staging=true
-        CreateThread(function()
-            local ok,result,why,applied=pcall(function()
-                local parts=captureSlots()
-                local hash=tonumber(item.id,16)
-                local part=parts[slotOf(hash)]
-                if not part or part.hash~=hash then return nil,'Wait for the selected garment to load.' end
-                return restoreStyles(ped,tonumber(preset.model),readStyles(parts),parts,true)
-            end)
-            staging=false
-            if not ok or not result or not applied then
-                return reply({ok=false,error=(ok and why) or 'Cannot verify the complete outfit. Reset the preview.'})
-            end
-            reply({ok=true})
-        end)
-        return
-    end
+
     if action=='wearing' then
         local preset=BMConfig.find(BMConfig.presets,data.preset)
         if not preset or GetEntityModel(PlayerPedId())~=tonumber(preset.model) then return reply({ok=false}) end
         return reply({ok=true,layers=wearingNow()})
     end
-    if action=='inspectLook' then
-        if type(JdmLookReport)~='function' then return reply({ok=false,error='Variation reader requires a client with look inspection.'}) end
-        local index=math.tointeger(data.index or 0)
-        local model=GetEntityModel(PlayerPedId())
-        if not index or index<0 or index>512 or (index>0 and data.model~=('%016X'):format(model)) then
-            return reply({ok=false,error='Reopen Part IDs for the current model.'})
-        end
-        local total,key,parts,refs,components=JdmLookReport(index)
-        if not total and key=='pending' and index>0 then
-            CreateThread(function()
-                local deadline=GetGameTimer()+13000
-                repeat
-                    Wait(120)
-                    if not opened or not inEntry or GetEntityModel(PlayerPedId())~=model then
-                        return reply({ok=false,error='The character changed.'})
-                    end
-                    total,key,parts,refs,components=JdmLookReport(-1)
-                until total or key~='pending' or GetGameTimer()>deadline
-                if not total or type(parts)~='table' or #parts==0 then
-                    return reply({ok=false,error=key=='pending' and 'Timed out. Please retry.' or key})
-                end
-                local report=('Model %016X\nVariation %d / %d   Look %08X\nSlot      Item      Variant   Label (provisional)\n\n%s'):format(
-                    model,index,total,key,reportParts(parts))
-                local assets={'Asset references (outfit)'}
-                if not refs then
-                    assets[2]='Requires a client with asset references.'
-                elseif refs.count<0 then
-                    assets[2]='Unavailable (read failed)'
-                else
-                    assets[2]=('%d / %d captured'):format(#refs,refs.count)
-                    if #refs<refs.count then assets[2]=assets[2]..' (client limit)' end
-                    for n,ref in ipairs(refs) do
-                        assets[#assets+1]=('Ref %02d  %08X.%08X.%08X'):format(n,ref[1],ref[2],ref[3])
-                    end
-                end
-                local meta={'MetaPed components'}
-                if not components then
-                    meta[2]='Requires a client with component scanning.'
-                elseif components.count<0 or components.count~=#components then
-                    meta[2]='Unavailable (read failed). Try Refresh.'
-                else
-                    local matched,extra={},0
-                    meta[2]=''
-                    meta[3]='No.  Slot      Item      Label (provisional)'
-                    for i,row in ipairs(components) do
-                        local note='  [component only]'
-                        for k,it in ipairs(parts) do
-                            if not matched[k] and it.hash==row.hash then
-                                local slot=wornSlot(it)
-                                if slot==0 then slot=(it.category or 0)&0xffffffff end
-                                if slot==row.category then matched[k]=true note='' break end
-                                note='  [same item, different slot]'
-                            end
-                        end
-                        if note~='' then extra=extra+1 end
-                        local label=anatomy[row.category] or labels[row.category] or (byHash[row.hash] or {}).group or 'Unknown'
-                        meta[#meta+1]=('%03d  %08X  %08X  %s%s'):format(i,row.category,row.hash,label,note)
-                    end
-                    meta[2]=('%d components | %d unmatched | %d outfit rows unmatched'):format(
-                        #components,extra,#parts-#components+extra)
-                end
-                reply({ok=true,report=report..'\n\n'..table.concat(assets,'\n')..'\n\n'..table.concat(meta,'\n')})
-            end)
-            return
-        end
-        return reply({ok=index==0 and total~=nil,total=total,model=('%016X'):format(model),error=not total and key or nil})
-    end
-    if action=='parts' then
-        if type(GetPlayerOutfit)~='function' then return reply({ok=false}) end
-        local current=reportParts()
-        local function diagnostic(fn)
-            if type(fn)=='function' then
-                local ok,value=pcall(fn)
-                if ok then return value end
-            end
-        end
-        local parts=diagnostic(GetPlayerOutfitComponents)
-        if type(parts)=='table' then
-            local lines={'MetaPed components (slot / item)'}
-            for _,part in ipairs(parts) do
-                if type(part)=='table' and math.tointeger(part.category) and math.tointeger(part.hash) then
-                    lines[#lines+1]=('%08X  %08X'):format(part.category,part.hash)
-                end
-            end
-            current=current..'\n\n'..table.concat(lines,'\n')
-        end
-        if type(GetPlayerOutfitRefs)=='function' then
-            local token=diagnostic(GetPlayerOutfitRefs)
-            -- Opaque, local diagnostics only. Never save this as an outfit.
-            current=current..'\n\nBase outfit snapshot: '..(type(token)=='string' and #token>0
-                and ('captured (%d bytes)'):format(#token) or 'unavailable')
-        end
-        local model=GetEntityModel(PlayerPedId())
-        if model==0x6C2387A40935EBEE or model==0x8C80750D8E0785FB then
-            local ids={}
-            for _,slot in ipairs({'1B3E549C','1D4C528A','777EC6EF','3F7F3587'}) do
-                local pair,n=current:match('\n'..slot..'  (%x+)  (%x+)')
-                ids[#ids+1]=slot..'='..(pair and (pair..'/'..n) or 'missing')
-            end
-            current=current..'\n\nPolice slots (shirt, trousers, boots, badge)\n'..table.concat(ids,' ')
-        end
-        return reply({ok=true,report=(changes and ('Other slot differences\n'..changes..'\n\n') or '')..('Model %016X\nSlot      Item      Variant   Label (provisional)\n\nBefore edits\n%s\n\nCurrent\n%s%s'):format(
-            model,originalParts or 'No edits captured yet',current,lastAttempt and ('\n\nLast failed read\n'..lastAttempt) or '')})
-    end
+
     if action=='pedCancel' and pedMenu then
         staging=true
         CreateThread(function()
@@ -2910,9 +1777,7 @@ RegisterNUICallback('characterScene', function(data, reply)
         if tonumber(data.zoom) then zoom = math.max(0.7,math.min(1.6,data.zoom)) end
         if tonumber(data.angle) then pedTurn = data.angle % 360 end
         if data.turn or data.angle or data.reset then posePreview(PlayerPedId(),false) end
-        if data.frame then
-            BMStores.trace(('[bm_appearance] Camera request %s, target %.3f %.3f'):format(framing,centreX,centreY))
-        end
+
         return reply({ok=framePreview(),frame=framing})
     end
     local preset = BMConfig.find(BMConfig.presets, data.preset)
@@ -2924,11 +1789,13 @@ RegisterNUICallback('characterScene', function(data, reply)
     if action == 'stage' and type(data.ticket) ~= 'number' then return reply({ok = false}) end
     warm.rosterView=action=='preview' and data.roster==true and not pedMenu
     staging = true
+    BMOutfit.issue=nil
     placement = nil
     CreateThread(function()
         local sceneStarted=GetGameTimer()
         local warning,bodyControls,hairProfile,styleProfile,unsupported
-        local ran, success, problem, unchanged, conflict = pcall(function()
+        local epoch=generation
+        local function prepare()
             local others
             -- A healthy lineup has a fixed owner and one local ped per remaining slot.
             local switching=warm.rosterView and warm.owner and data.wallKey and camera
@@ -2936,7 +1803,7 @@ RegisterNUICallback('characterScene', function(data, reply)
             if switching then
                 local owner=warm.owner.key==data.wallKey
                 local item=owner and warm.owner or warm.extras[data.wallKey]
-                if owner or warm.showExtra(item) then
+                if owner or (item and not item.failed and warm.showExtra(item)) then
                     warm.previous=appliedLens
                     previewSite=item.site
                     warm.orbit,viewForward,framing=0,nil,'body'
@@ -2954,7 +1821,7 @@ RegisterNUICallback('characterScene', function(data, reply)
                     destination,others=warm.arrange(data)
                     if switching then warm.populate(others) end
                     data.reposition=true
-                elseif previewSite~=destination then
+                elseif data.reposition or not previewSite or previewSite.wall then
                     clearCamera()
                     data.reposition=true
                 end
@@ -2979,31 +1846,18 @@ RegisterNUICallback('characterScene', function(data, reply)
                 if not ok then print('[bm_appearance] Brawl lookup failed',why) end
                 sameModel=GetEntityModel(PlayerPedId())==tonumber(preset.model)
             end
-            -- Explicit private creator recovery only. VI:MP ignores same-model
+            -- VI:MP ignores same-model
             -- changes, so leave the damaged instance before requesting it again.
-            if data.reloadModel and action=='preview' and not data.roster and not pedMenu and sameModel then
+            if warm.rosterView and not pedMenu and sameModel and not warm.checkedInherited then
+                warm.checkedInherited=true
                 local prefix=preset.group=='Men' and 'man-' or 'woman-'
                 local alternate=BMConfig.find(BMConfig.presets,prefix..'casual')
                 if not alternate or tonumber(alternate.model)==tonumber(preset.model) then
                     alternate=BMConfig.find(BMConfig.presets,prefix..'sport')
                 end
-                if not alternate or tonumber(alternate.model)==tonumber(preset.model) or not applyPed(alternate) then
-                    return false,'Could not refresh the preview. Reopen character selection.'
-                end
-                sameModel=false
+                if alternate and tonumber(alternate.model)~=tonumber(preset.model) and applyPed(alternate) then sameModel=false end
             end
-            -- A resource reload can inherit a damaged live model. VI:MP ignores
-            -- same-model requests. Recreate it once before replaying saved NPC pieces.
-            if inEntry and not pedMenu and (warm.rosterView or action=='stage') and not warm.checkedInherited then
-                warm.checkedInherited=true
-                if sameModel and reader.hasNpc(data.wear) and not reader.useSnapshots() then
-                    local alternate=BMConfig.find(BMConfig.presets,preset.group=='Men' and 'man-casual' or 'woman-casual')
-                    if alternate and tonumber(alternate.model)~=tonumber(preset.model) then
-                        local switched=applyPed(alternate)
-                        if switched then sameModel=false end
-                    end
-                end
-            end
+
             local ped, err = applyPed(preset)
             if not ped then return false, err end
             -- Stream the room during the model's outfit snapshot wait.
@@ -3027,49 +1881,16 @@ RegisterNUICallback('characterScene', function(data, reply)
                     if not placed then return false,'The preview location could not load.' end
                     destination=spot or destination
                     previewSite=destination
-                    if others and not switching then warm.populate(others) end
+                    if others then
+                        if not switching then warm.populate(others) end
+                        if not warm.dressWall(ped) then return false,'Could not return to the selected character.' end
+                    end
                 end
             end
             if BMConfig.clothingAfterEntry=='inventory' then
                 data.wear=BMConfig.cosmeticChoices(data.wear)
             end
-            local dressed,why,blocked,layers,hair,styles
-            if BMOutfit and BMOutfit.enabled() then
-                local loading=action=='stage' or warm.rosterView
-                local started=GetGameTimer()
-                local ranLook
-                ranLook,dressed,why,blocked,layers,hair,styles=pcall(reader.sceneLook,ped,preset,data,loading,sameModel)
-                BMStores.trace(('[BM3] %s mode=%s elapsed=%dms ok=%s'):format(action,tostring(BMConfig.fastLoad),GetGameTimer()-started,tostring(ranLook and dressed==true)))
-                if not ranLook or not dressed then
-                    print('[BM3] Clothing deferred: '..tostring(ranLook and why or dressed))
-                    if loading and PlayerPedId()==ped and GetEntityModel(ped)==tonumber(preset.model) then
-                        dressed,why=true,nil
-                    elseif not ranLook then
-                        dressed,why,blocked=false,'Could not preview this change. Try another piece.',true
-                    end
-                elseif loading then
-                    if why then print('[BM3] '..tostring(why)) end
-                    why=nil
-                end
-            elseif action=='stage' or warm.rosterView then
-                if reader.hasNpc(data.wear) then
-                    -- An optional outfit read must never strand a valid, placed character.
-                    local ranRestore
-                    ranRestore,dressed,why=pcall(reader.restoreSavedLook,ped,preset,data.wear,data.hair or nil,data.styles or nil)
-                    if not ranRestore then
-                        print('[BM3] Outfit read failed during '..action..': '..tostring(dressed))
-                        if PlayerPedId()~=ped or GetEntityModel(ped)~=tonumber(preset.model) then
-                            return false,'Character changed. Select the character again.'
-                        end
-                        dressed,why=true,'Could not load saved clothing. Your outfit is unchanged.'
-                    end
-                else
-                    dressed,why=dress(ped,preset,data.wear,data.hair or nil,data.styles or nil,true)
-                end
-            else
-                dressed,why,blocked,layers,hair,styles=dress(ped,preset,data.wear,
-                    data.hair or nil,data.styles or nil,data.reposition or data.restoreStyles)
-            end
+            local dressed,why,blocked,layers,hair,styles=reader.sceneLook(ped,preset,data,action=='stage' or warm.rosterView,sameModel)
             hairProfile,styleProfile=hair,styles
             if not dressed then return false,why,blocked and sameModel,layers end
             warning=why
@@ -3100,6 +1921,15 @@ RegisterNUICallback('characterScene', function(data, reply)
                     Wait(0)
                 end
             end
+            if data.loadedAppearance and action=='stage' then
+                local target=data.loadedAppearance
+                local ready=BMOutfit.checkSpawn(ped,preset,{outfit=target,wear=data.wear},
+                    function() return staging and opened and inEntry end,BMOutfit.stageComponents(target))
+                if not ready then
+                    BMOutfit.staged=nil
+                    return false,'The full appearance could not be restored. Your saved outfit is unchanged.'
+                end
+            end
             if data.reposition then pedTurn, zoom,viewForward = 0, 1.24,nil end
             if frames[data.frame] then framing = data.frame end
             if action == 'preview' then
@@ -3124,15 +1954,49 @@ RegisterNUICallback('characterScene', function(data, reply)
             if not warm.flying then clearCamera() end
             placement = {ticket = data.ticket, destination = destination, travelWarning=reader.hasNpc(data.wear) and warning}
             return true
-        end)
-        if warm.loadingRoster then
-            warm.reveal()
-            ClearFocus()
         end
-        if BMConfig.debug and (action=='stage' or action=='preview') then
-            print(('[BM3 measure] %s mode=%s ms=%d rejected=%d'):format(action,tostring(BMConfig.fastLoad),
-                GetGameTimer()-sceneStarted,(ran and success) and 0 or 1))
+        local function current()
+            return opened and inEntry and staging and generation==epoch and warm.rosterView and not pedMenu
         end
+        local function attempt()
+            local ran,success,problem,unchanged,conflict=pcall(prepare)
+            if warm.loan then warm.restoreControl() end
+            local fresh=warm.loadingRoster
+            if fresh then warm.reveal() ClearFocus() end
+            local reason
+            if current() and data.wallKey and BMConfig.selector and not warm.loan then
+                if not ran or not success then reason='failed'
+                elseif fresh then
+                    Wait(550)
+                    if current() then
+                        pcall(warm.recoverPreview,PlayerPedId(),tonumber(preset.model),current)
+                        local checked,result=pcall(warm.wallProblem,data,preset)
+                        if checked then reason=result end
+                    end
+                end
+            end
+            return ran,success,problem,unchanged,conflict,reason
+        end
+        local ran,success,problem,unchanged,conflict,reason=attempt()
+        if reason and current() then
+            TriggerServerEvent('bm_appearance:wallRetry',reason)
+            -- Repeat the close and reopen sequence without opening an editor or changing slots.
+            clearCamera()
+            Wait(1250)
+            if current() then
+                warm.checkedInherited=nil
+                destination=BMConfig.selector
+                data.reposition,data.loadedAppearance=true,nil
+                warning,bodyControls,hairProfile,styleProfile,unsupported=nil,nil,nil,nil,nil
+                BMOutfit.issue=nil
+                ran,success,problem,unchanged,conflict,reason=attempt()
+                TriggerServerEvent('bm_appearance:wallRetry',reason or 'ready')
+                if reason=='absent' then success,problem=false,'Preview unavailable. Select the character to try again.' end
+            else
+                success,problem=false,'Selection changed.'
+            end
+        end
+
         if ran and success and action=='preview' then
             local preview=PlayerPedId()
             local ok,err=pcall(warm.recoverPreview,preview,tonumber(preset.model),function()
@@ -3152,11 +2016,14 @@ RegisterNUICallback('characterScene', function(data, reply)
         end
         if warm.flying and not (ran and success) then clearCamera() end
         staging = false
+        if not ran or not success then
+            BMOutfit.report(warm.rosterView and 'wall' or action=='stage' and 'stage' or 'editor',preset,data,not ran and 'exception' or nil)
+        end
         if not ran then
             print(('[bm_appearance] Character scene failed: %s'):format(success))
             reply({ok = false, error = 'VI:MP could not prepare the character scene.'})
         else
-            reply({ok = success == true, stopRetry=not success and lastAttempt~=nil and not unchanged, warning=warning, unsupported=unsupported, hair=hairProfile, styles=styleProfile, layerConflict=conflict, appliedWear=success and action=='preview' and data.wear or nil, bodyControls=bodyControls, unchanged=unchanged, error = not success and problem or nil})
+            reply({ok = success == true, stopRetry=not success and not unchanged, editFailed=not success and not data.reposition and not warm.rosterView, warning=warning, unsupported=unsupported, hair=hairProfile, styles=styleProfile, layerConflict=conflict, appliedWear=success and action=='preview' and data.wear or nil, bodyControls=bodyControls, unchanged=unchanged, error = not success and problem or nil})
         end
     end)
 end)
@@ -3165,7 +2032,7 @@ RegisterNUICallback('characterRequest', function(data, reply)
     if not opened or type(data) ~= 'table' or pending then
         return reply({ok = false, error = 'A character request is already in progress.'})
     end
-    if pedMenu and ((data.action~='bmBuy' and data.action~='bmSet' and data.action~='pedSave' and data.action~='saveBody' and data.action~='saveOutfit' and data.action~='cancelOutfit')
+    if pedMenu and ((data.action~='bmBuy' and data.action~='bmSet' and data.action~='pedSave')
         or data.menu~=pedMenu.id) then return reply({ok=false,error='Finish or cancel this edit.'}) end
     if data.action == 'enter' and (not placement or placement.ticket ~= data.ticket) then
         return reply({ok = false, error = 'Load your spawn before entering.'})
@@ -3179,7 +2046,7 @@ RegisterNUICallback('characterRequest', function(data, reply)
     local action=data.action
     data.outfit=nil
     if BMOutfit and BMOutfit.enabled() and
-        (action=='saveOutfit' or action=='appearance' or action=='create' or action=='pedSave') then
+        (action=='appearance' or action=='create' or action=='pedSave') then
         local preset=BMConfig.find(BMConfig.presets,data.preset)
         local ped=PlayerPedId()
         CreateThread(function()
@@ -3187,6 +2054,7 @@ RegisterNUICallback('characterRequest', function(data, reply)
             if not pending or pending.id~=request then return end
             if (not ok or not o) and BMConfig.fastLoad==true then
                 pending=nil
+                if preset then BMOutfit.report('save',preset,data,ok and 'invalid' or 'exception') end
                 return reply({ok=false,error='Outfit, body or skin tone incomplete. Wait for the model to load or reset the preview, then save again.'})
             end
             if ok then data.outfit=o end
@@ -3233,9 +2101,9 @@ function reader.checkSpawn()
                 if ready>=3 then
                     local ran,ok,result=pcall(BMOutfit.checkSpawn,ped,preset,look,valid,components)
                     if not valid() then return end
-                    if ran and ok and (result=='snapshot' or result=='rebuild') and bodyReady and look.body then shape(ped,look.body) end
-                    if not ran or ok==false then print('[BM3] Post-spawn outfit verification failed')
-                    else BMStores.trace('[BM3] Post-spawn outfit: '..tostring(result)) end
+                    if ran and ok and (result=='snapshot' or result=='pieces') and bodyReady and look.body then shape(ped,look.body) end
+                    if not ran or ok==false then BMOutfit.report('spawn',preset,look,not ran and 'exception' or nil)
+                    end
                     return
                 end
             else ready=0 end
@@ -3255,14 +2123,11 @@ local function finishWorldEntry()
         local collision = valid and HasCollisionLoadedAroundEntity(ped)
         local loading = GetIsLoadingScreenActive()
         local faded = IsScreenFadedIn()
-        if tick == 1 or tick == 40 or (valid and not loading and faded) then
-            BMStores.trace(('[bm_appearance] Entry ped=%s collision=%s loading=%s fadedIn=%s'):format(
-                tostring(valid), tostring(collision), tostring(loading), tostring(faded)))
-        end
+
         if valid and not loading and faded then return end
         if tick >= 4 and tick < 40 and collision and loading and not attempted then
             attempted = true
-            BMStores.trace('[bm_appearance] Closing game loading screen after confirmed spawn')
+
             ShutdownLoadingScreen()
         end
     end
@@ -3289,6 +2154,11 @@ RegisterNetEvent('bm_appearance:characterResponse', function(request, response)
         local destination = placement and placement.destination
         local travelWarning=placement and placement.travelWarning
         currentLook = response.entered.appearance
+        local staged=BMOutfit.staged
+        if staged and staged.ticket==ticket and not currentLook.outfit and BMOutfit.enabled() then
+            currentLook.outfit=staged.outfit
+        end
+        BMOutfit.staged=nil
         placement = nil
         release()
         focus(false)
@@ -3305,6 +2175,7 @@ end)
 
 AddEventHandler('onClientResourceStop', function(resource)
     if resource ~= GetCurrentResourceName() then return end
+    warm.restoreControl(true)
     if bodyReady then shape(PlayerPedId(),{}) end
     clearCopies()
     if inEntry then release() end
@@ -3385,20 +2256,6 @@ RegisterNetEvent('bm_appearance:restoreLook',function(id,wear)
     restore()
 end)
 
-if BMConfig.debug then
-RegisterCommand('bmroom',function()
-    if inEntry then return end
-    local ped=PlayerPedId()
-    local p=GetEntityCoords(ped,false)
-    local line=('room = {interior=true, x=%.3f, y=%.3f, z=%.3f, heading=%.2f},'):format(p.x,p.y,p.z,GetEntityHeading(ped))
-    print('[BM ROOM] '..line)
-    SendNUIMessage({type='creatorHint',message=line})
-end,false)
-if type(RegisterKeyMapping)=='function' then
-    RegisterKeyMapping('bmroom','Log Creator room position and heading','keyboard','HOME')
-end
-
-end
 
 BMConfig.installInventory({
     read=captureSlots, anatomy=anatomy, slot=slotOf, matches=matches, catalogue=byHash,
@@ -3414,6 +2271,19 @@ BMConfig.installInventory({
 function BMStores.canBrowse() return activeTicket and not inEntry and not staging and not pedMenu and not restoring and not BMStores.bagBusy end
 if BMStores.startTravel then
 -- Manual retry on the current model only. No character switch, save or inventory transfer.
+RegisterCommand('bmreport',function()
+    local ped=PlayerPedId()
+    local model=('%016X'):format(GetEntityModel(ped))
+    local parts=reader.outfit() or {}
+    local item,variant,slot='-','-','-'
+    for _,part in ipairs(parts) do
+        local category=('%08X'):format(wornSlot(part))
+        if category=='1B3E549C' or (item=='-' and BMConfig.removable[category]) then
+            slot,item,variant=category,('%08X'):format(part.hash),('%08X'):format(part.variant or 0)
+        end
+    end
+    TriggerServerEvent('bm_appearance:fault','visual',model,slot,item,variant,'reported')
+end,false)
 RegisterCommand('bmrefit',function()
     if not BMStores.canBrowse() or pedMenu or pending or not currentLook or not reader.hasNpc(currentLook.wear) then return end
     local look,ped,ticket=currentLook,PlayerPedId(),activeTicket
@@ -3439,10 +2309,7 @@ BMStores.startTravel({
     slot=slotOf,live=reader.live,body=anatomy,screen=screenPoint,matches=matches,catalogue=byHash,
     update=function(look)
         currentLook=look
-        reader.sample,reader.untilTime=nil,nil
-        owner,ownerModel=nil,nil
-        originals,hiddenLayers,bodyBaseline,omitted={},{},{},{}
-        outstanding,changes,originalParts=nil,nil,nil
+        BMOutfit.clear()
     end
 })
 end

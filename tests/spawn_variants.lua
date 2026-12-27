@@ -29,7 +29,8 @@ function SetPlayerOutfit(h,v)
 end
 function SetPlayerOutfitPiece(h,v,remove)
     piece=piece+1
-    assert(not remove and h==105)
+    assert(not remove)
+    if onWrite then onWrite(h) end
     for _,r in ipairs(rows) do if r.hash==h then r.variant=v return true end end
     add(h,shirt,v)
     return true
@@ -68,13 +69,13 @@ end
 change(shirt,99)
 assert(check() and piece==1 and bulk==0)
 change(skin,55)
-assert(check() and bulk==1 and piece==1)
-assert(check() and bulk==1)
+assert(check() and bulk==0 and piece==2)
+assert(check() and bulk==0)
 change(skin,1)
 before=t
-assert(not check(function()return t==before end) and bulk==1)
+assert(not check(function()return t==before end) and bulk==0)
 assert(not F.save({wear={}},F.capture(42,'123'),preset,profile))
-assert(check() and bulk==2)
+assert(check() and bulk==0)
 local legacy={bm_ped='test',styles={},wear={}}
 for _,p in ipairs(o.items) do legacy.styles['s'..p.c..p.h]=p.v end
 legacy.outfit=old
@@ -84,17 +85,18 @@ local upgraded=assert(F.load(legacy,preset,row))
 assert(F.hasSkin(upgraded) and not F.hasSkin(old))
 legacy.outfit=nil
 change(skin,12)
-assert(F.checkSpawn(42,preset,legacy) and bulk==3)
+assert(F.checkSpawn(42,preset,legacy) and bulk==0)
 assert(F.save(legacy,o,preset,legacy) and legacy.identity.parts['2B7F9BC8'])
-assert(not F.checkSpawn(42,preset,{wear={}}) and bulk==3)
+assert(not F.checkSpawn(42,preset,{wear={}}) and bulk==0)
 local mesh,rebuilds=true,0
 local _,map=F.reader.live()
 local head=map[0x378AD10C].hash
-function GetPlayerOutfitComponents()return mesh and {{category=0x378AD10C,hash=head}} or {} end
-function RebuildPlayerOutfit()rebuilds=rebuilds+1 mesh=true return true end
+function GetPlayerOutfitComponents()return mesh and {{category=0x378AD10C,hash=head},{category=shirt,hash=105}} or {{category=shirt,hash=105}} end
+function RebuildPlayerOutfit() rebuilds=rebuilds+1 error("bulk write") end
+function onWrite(h) assert(h==head) mesh=true end
 local seen=assert(F.stageComponents(o))
 mesh=false
-assert(F.checkSpawn(42,preset,look,nil,seen) and rebuilds==1 and bulk==3)
-assert(F.checkSpawn(42,preset,look,nil,seen) and rebuilds==1)
+assert(F.checkSpawn(42,preset,look,nil,seen) and rebuilds==0 and bulk==0)
+assert(F.checkSpawn(42,preset,look,nil,seen) and rebuilds==0)
 print('Component-only loss recovered once without replacing outfit')
 print('Mandatory skin, matching fast path, clothing delta, skin repair, cancellation and legacy styles passed')

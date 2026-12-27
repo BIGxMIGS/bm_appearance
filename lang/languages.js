@@ -141,8 +141,7 @@ function initCreatorLanguage(){
         "Makeup": ["Maquillaje","Maquiagem","Maquillage","Make-up"],
         "Nails": ["Uñas","Unhas","Ongles","Nägel"],
         "Tattoos": ["Tatuajes","Tatuagens","Tatouages","Tattoos"],
-        "Clothing Lab": ["Taller de ropa","Teste de roupa","Labo tenue","Kleidungstest"],
-        "Part IDs": ["ID de piezas","IDs das peças","ID pièces","Teile-IDs"],
+
         "Body and clothing IDs": ["ID de cuerpo y ropa","IDs do corpo e roupa","Identifiants corps et tenue","Körper- und Kleidungs-IDs"],
         "Current": ["Actual","Atual","Actuel","Aktuell"],
         "Variation": ["Variante","Variação","Variante","Variante"],

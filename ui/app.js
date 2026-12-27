@@ -21,7 +21,7 @@ let options={maxCharacters:5,categories:{}};
 function configureInterface(settings){
     options=settings;
     const root=document.documentElement;
-    root.toggleAttribute('data-debug',options.debug===true);
+
     if(/^#[a-f0-9]{6}$/i.test(options.accent))root.style.setProperty('--bm-accent',options.accent);
     root.style.setProperty('--bm-background',/^#[a-f0-9]{6}$/i.test(options.background)?options.background:'#101115');
     for(const label of document.querySelectorAll('[data-server]'))label.textContent=options.serverName;
@@ -319,7 +319,7 @@ async function selectSlot(slot) {
     }
     $('rosterFallback').textContent='';
     const lineup=[...rows.values()].filter(r=>r.preset&&!r.archived).sort((a,b)=>a.slot-b.slot)
-        .map(r=>({key:wallKey(r),preset:r.preset,body:r.body}));
+        .map(r=>({key:wallKey(r),preset:r.preset,body:r.body,...(r===row?{}:{outfit:r.outfit,wear:r.wear,styles:r.styles,hair:r.hair})}));
     const result=await scene('preview',{lineup,wallKey:wallKey(row),preset:row.preset,outfit:row.outfit,citizen_id:row.citizen_id,revision:row.revision,body:row.body,hair:row.hair,styles:row.styles,wear:row.wear,frame:'body',reposition:true,roster:true});
     $('app').classList.remove('room-live');
     if(result.ok) $('app').classList.remove('roster-covering');
@@ -398,10 +398,6 @@ async function loadSlots(preferred, toSpawn = false) {
             if (toSpawn && rows.has(selected)) await openSpawn();
             else if (rows.size) await picker();
             else await openEditor(1);
-            // Allow the final preview or the empty-account editor to paint before releasing the join screen.
-            requestAnimationFrame(()=>requestAnimationFrame(()=>{
-                if (!$('app').hidden && $('loading').hidden) post('arrivalReady',{}).catch(()=>{});
-            }));
             return;
         }
         if (!result.loading) throw new Error(result.error || 'Could not load your character slots.');
@@ -595,7 +591,7 @@ function updateWearing(){
                     kind.prepend(span('wornPrefix',prefix+': '));
                 }
                 text.append(kind,span('layerName',row.label||'Original outfit'));
-                text.title=(row.label||row.kind)+(options.debug?' / '+row.id:'');
+                text.title=(row.label||row.kind);
                 const remove=control('×',false,()=>removeLayers([row]));
                 remove.disabled=!!comparison||!row.removable;
                 remove.title=remove.disabled?'Protected or unavailable':'Remove '+row.kind;
@@ -608,7 +604,7 @@ function updateWearing(){
             if(!known.length)list.append(span('layerName',rows.length?'No recognised garments':'Waiting for outfit…'));
             list.inert=false;
             list.scrollTop=scroll;
-            $('unmapped').hidden=!options.debug||!unknown.length;
+            $('unmapped').hidden=true;
             $('unknownCount').textContent='Unidentified · '+unknown.length+' protected';
             $('unknownList').textContent=unknown.map(r=>r.slot+' / '+r.id).join('\n');
             $('clearLayers').disabled=!removable.length||!!comparison;
@@ -643,24 +639,7 @@ function removeLayers(rows){
 }
 $('foldWearing').onclick=()=>{wearingFolded=!wearingFolded;updateWearing()};
 $('layerRefresh').onclick=updateWearing;
-$('reloadModel').onclick=()=>{
-    if(busy||comparison||pedMenuId||!previewed||locked()||rules.retail)return;
-    run(async()=>{
-        const old=snapshot();
-        setPreviewCover(true,'Reloading character model…');
-        try{
-            const result=await scene('preview',{preset:old.id,wear:old.wear,body:old.body,
-                hair:old.hair,styles:old.styles,frame,reloadModel:true});
-            if(result.ok){
-                hairProfile=result.hair||old.hair;
-                nativeStyles=result.styles||old.styles;
-                bodyControls=result.bodyControls;
-            }else previewed=undefined;
-            $('previewStatus').textContent=result.ok?(result.warning||'Model reloaded.'):result.error||'Reopen the character preview.';
-            renderStudio();
-        }finally{setPreviewCover(false)}
-    });
-};
+
 $('layerUndo').onclick=()=>$('undo').click();
 
 function positionGroups(){
@@ -743,7 +722,7 @@ function drawStudio(){
     $('filter').hidden=sculpt||category==='Outfits';
     $('presetGrid').classList.toggle('sculpt',sculpt);
     $('random').textContent='Shuffle';
-    if(sculpt){$('wearStyleLine').hidden=true;$('textureLine').hidden=true;$('wardrobeTools').hidden=$('fitBox').hidden=true;$('pages').hidden=true;drawBody()}
+    if(sculpt){$('wearStyleLine').hidden=true;$('textureLine').hidden=true;$('wardrobeTools').hidden=true;$('pages').hidden=true;drawBody()}
     else renderCatalogue(choices,models,groups);
     syncPedFilters();
     const current=model(targetPreset);
@@ -755,17 +734,14 @@ function drawStudio(){
     $('compare').disabled=!comparison&&(!originalDraft||same(snapshot(),originalDraft));
     $('compare').textContent=comparison?'Return to edit':'Before';
     BM.bar();
-    $('reloadModel').hidden=!options.debug||!!pedMenuId||!!rules.retail||locked()||category!=='Clothing'||!fastLoad;
-    $('reloadModel').disabled=!previewed||!!comparison;
+
     $('reset').hidden=!catalogue.length||!!rules.retail;
     $('reset').disabled=!!comparison;
 }
 // Personal notes are separate from saved looks and the server's item rules.
 const reported=new Set('F11C5D68 6BA65356 967D4685 7DE7F7D9 83380181 9406A31E 0300020B 4F319A6D E6AC4964 84593146 BC6F388F F183CFBF CD1606E4 0DED0891 1FAAAC0C 98A3197B FB25E303'.split(' '));
 const extraChecks=new Set('9C36858F 37D61C5A 146DA4E6 61B23F6E D95E4621'.split(' '));
-const fitLabels={fits:'Fits',missing:'Missing body',clips:'Clipping',unsure:'Unsure',clear:'Clear'};
-let reviews={}, reviewBuild='', fitFocus='', labVisible=false;
-const fitKey=id=>(model(targetPreset).group==='Men'?1:2)+':'+id+':0';
+let fitFocus='';
 const family=item=>item.label.split(' · ')[0];
 // Approximate colour families from catalogue swatches. Never change the item hash.
 const shadeCache=new Map();
@@ -790,19 +766,10 @@ function shadeFor(item){
     shadeCache.set(item.swatch,shade);
     return shade;
 }
-const ratingOf=id=>reviews[fitKey(id)]?.rating;
-function saveNote(data,commit){
-    if(busy||locked()||comparison)return;
-    run(async()=>{
-        const result=await post('wardrobeNotes',data);
-        if(!result.ok)throw Error('Could not save your local wardrobe note.');
-        commit();
-        renderStudio();
-    });
-}
+
 function fitTools(choices,models,query){
     $('wardrobeTools').hidden=models||locked();
-    $('fitBox').hidden=models||locked()||!labVisible;
+
     if(models)return;
     const ink=!!rules.retail?.ink;
     $('shadePick').setAttribute('aria-label',ink?'Tattoo finish':'Colour family');
@@ -823,71 +790,22 @@ function fitTools(choices,models,query){
         shade.replaceChildren(new Option('All finishes',''),...finishes.map(f=>new Option(f,f)));
         if(finishes.includes(oldShade))shade.value=oldShade;
     }else if(shades.has(oldShade))shade.value=oldShade;
-    $('fitOpen').disabled=!reviewBuild;
-    $('fitOpen').setAttribute('aria-pressed',String(labVisible));
-    if(!labVisible)return;
-    const pick=$('fitPiece'),equipped=values(wear).map(piece).filter(Boolean);
-    pick.replaceChildren(...equipped.map(i=>new Option(i.label,i.id)));
-    if(equipped.some(i=>i.id===fitFocus))pick.value=fitFocus;
-    if(!equipped.length)pick.add(new Option('Choose a piece to review',''));
-    const id=pick.value,note=ratingOf(id);
-    const progress=choices.filter(i=>ratingOf(i.id)).length+' / '+choices.length+' rated in section';
-    $('fitHint').textContent=(id?id+' · '+(fitLabels[note]||'Unrated')+' · ':'')+progress;
-    const retry=$('repairTop');
-    retry.hidden=!['top','Tank','Shirts','Hoodies','outer','Sweatshirts','Vests'].includes(piece(id)?.slot);
-    retry.disabled=!!comparison||previewed!==targetPreset;
-    if(!retry.hidden)$('fitHint').textContent+=' · Missing arms or torso? Retry before rating.';
-    retry.onclick=()=>run(async()=>{
-        if(locked()||comparison||previewed!==targetPreset||!values(wear).includes(id))return;
-        status('Checking clothing and body layers…');
-        const result=await scene('repairTop',{preset:targetPreset,id});
-        if(!result.ok)throw Error(result.error||'Could not verify outfit.');
-        status('Outfit verified. Check the arms and torso before rating.');
-    });
-    $('fitVotes').replaceChildren(...Object.entries(fitLabels).map(([vote,label])=>{
-        const b=control(label,note===vote,()=>{
-            if(!id||previewed!==targetPreset||!values(wear).includes(id))return;
-            const preset=targetPreset,key=fitKey(id);
-            saveNote({op:'rate',value:vote,preset,id},()=>{
-                if(vote==='clear')delete reviews[key];
-                else reviews[key]={rating:vote,preset};
-            });
-        });
-        b.disabled=!id||!!comparison||previewed!==targetPreset||(vote==='clear'&&!note);
-        return b;
-    }));
+
 }
 function wardrobeCard(item,button){
     const card=span('wardrobeCard','');
     card.append(button);
-    const id=item.id,note=ratingOf(id);
-    if(options.debug&&(note||reported.has(id)||extraChecks.has(id))){
-        const tag=span('fitTag',fitLabels[note]||(reported.has(id)?'Reported':'Check'));
-        tag.dataset.rating=note||'pending';
-        button.firstElementChild.append(tag);
-    }
+
     if(item.swatch){
         const dot=span('colourChip','');
         dot.style.backgroundColor=item.swatch;
         button.lastElementChild.prepend(dot);
     }
-    button.title=(item.layer?item.layer+' layer / ':'')+item.label+(options.debug?' / '+id:'')+(options.debug&&reported.has(id)?' / Missing torso or arms reported':options.debug&&extraChecks.has(id)?' / Untested colourway':'');
+    button.title=(item.layer?item.layer+' layer / ':'')+item.label;
     BM.cardButton(card,item);
     return card;
 }
-$('fitOpen').onclick=()=>{labVisible=!labVisible;renderStudio()};
-$('fitPiece').onchange=()=>{fitFocus=$('fitPiece').value;renderStudio()};
-$('fitExport').onclick=()=>{
-    const lines=['BM Clothing Lab | target build '+reviewBuild,'Sex\tItem\tVariant\tObservation\tPreset\tName'];
-    for(const [key,entry] of Object.entries(reviews).sort(([a],[b])=>a.localeCompare(b))){
-        const [sex,id,variant]=key.split(':');
-        lines.push([sex==='1'?'Male':'Female',id,variant,entry.rating,entry.preset,piece(id)?.label||''].join('\t'));
-    }
-    $('fitReport').value=lines.join('\n');
-    $('fitDialog').showModal();
-};
-$('fitSelect').onclick=()=>$('fitReport').select();
-$('fitClose').onclick=()=>$('fitDialog').close();
+
 $('shadePick').onchange=()=>{renderStudio();$('presetGrid').scrollTop=0};
 $('stylePick').onchange=()=>{if(!rules.retail?.ink)$('shadePick').value='';$('shadePick').onchange()};
 function resetPicks(){
@@ -920,8 +838,8 @@ function texturePicker(styles,available){
     const textures=item&&styles.get(textureKey(item));
     const line=$('textureLine');
     line.hidden=locked();
-    if(line.hidden)return;
     BM.wearStyle(item);
+    if(line.hidden)return;
     $('textureChip').hidden=!item;
     if(!textures){
         $('textureIndex').textContent='– / –';
@@ -938,11 +856,11 @@ function texturePicker(styles,available){
     const pos=textures.indexOf(item);
     $('textureIndex').textContent=(pos+1)+' / '+textures.length;
     $('textureName').textContent=BM.caption(item,item.label);
-    $('textureName').title=item.label+(options.debug?' / '+item.id:'');
+    $('textureName').title=item.label;
     $('textureChip').style.backgroundColor=item.swatch||'transparent';
     for(const [id,step] of [['texturePrev',-1],['textureNext',1]]){
-        const b=$(id),choice=textures[pos+step];
-        b.disabled=!choice||!!comparison||previewed!==targetPreset;
+        const b=$(id),choice=textures[(pos+step+textures.length)%textures.length];
+        b.disabled=textures.length<2||!choice||!!comparison||previewed!==targetPreset;
         b.title=choice?.label||'';
         b.onclick=()=>{
             if(busy||b.disabled||!choice||!selected(item))return;
@@ -961,7 +879,7 @@ function texturePicker(styles,available){
 
 // Native select popups can be invisible in the in-game compositor.
 const pedPopup=document.createElement('div'),pedIds=['pedAge','pedKind','pedArt'];
-const menuIds=[...pedIds,'stylePick','shadePick','fitPiece'];
+const menuIds=[...pedIds,'stylePick','shadePick'];
 pedPopup.id='pedOptions';
 pedPopup.hidden=true;
 pedPopup.setAttribute('role','listbox');
@@ -1125,7 +1043,7 @@ function renderCatalogue(choices,models,groups){
     if(vertical)$('categoryRail').scrollTop=oldTop;
     if(focused)tabs.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
     const query=$('filter').value.trim().toLowerCase();
-    $('filter').placeholder=models?(options.debug?'Search NPC, job or model ID':'Search NPC or job'):'Search by name or colour';
+    $('filter').placeholder=models?'Search NPC or job':'Search by name or colour';
     fitTools(rules.retail?.ink?choices.filter(BM.inArea):choices,models,query);
     const style=models||$('stylePick').disabled?'':$('stylePick').value;
     const shade=models?'':$('shadePick').value;
@@ -1159,9 +1077,9 @@ function renderCatalogue(choices,models,groups){
     page=Math.max(0,Math.min(page,pages-1));
     $('pages').hidden=pages<=1;
     $('pagePosition').textContent=(page+1)+' / '+pages;
-    $('pageBack').disabled=page===0;
-    $('pageNext').disabled=page>=pages-1;
-    const turn=step=>{page+=step;renderStudio();$('presetGrid').scrollTop=0};
+    $('pageBack').disabled=pages<=1;
+    $('pageNext').disabled=pages<=1;
+    const turn=step=>{page=(page+step+pages)%pages;renderStudio();$('presetGrid').scrollTop=0};
     $('pageBack').onclick=()=>turn(-1);
     $('pageNext').onclick=()=>turn(1);
     const start=page*pageSize;
@@ -1187,7 +1105,7 @@ function renderCatalogue(choices,models,groups){
         if(item.swatch||key)art.style.color=item.swatch||colours[key];
         art.append(symbol(textures?categoryIcon(item.group):icons[item.slot]?item.slot:category));
         cardImage(art,item.portrait?{id:item.portrait}:item,models);
-        if(!models||selected||options.debug)art.append(span('badge',selected?(previewed?(item.slot==='Hair colour'?'SELECTED':'ON NOW'):'TRYING'):String(start+index+1).padStart(2,'0')));
+        if(!models||selected)art.append(span('badge',selected?(previewed?(item.slot==='Hair colour'?'SELECTED':'ON NOW'):'TRYING'):String(start+index+1).padStart(2,'0')));
         const variants=textures&&styles.get(textureKey(item));
         if(rules.retail&&!rules.retail.room){
             const n=(variants||[item]).filter(v=>rules.retail.owned[v.id]).length;
@@ -1195,7 +1113,7 @@ function renderCatalogue(choices,models,groups){
         }
         if(variants?.length>1)art.append(span('textureBadge',variants.length+' colours'));
         b.append(art,span('caption',name),span('variant',BM.caption(item,colour||item.kind||item.group)));
-        b.title=models&&options.debug?[item.label,item.code,item.model].filter(Boolean).join(' / '):item.label;
+        b.title=item.label;
         b.disabled=!item.model&&(!!comparison||!!(item.parts&&selected));
         if(item.model&&comparison)b.setAttribute('aria-disabled','true');
         return models?b:wardrobeCard(item,b);
@@ -1204,7 +1122,7 @@ function renderCatalogue(choices,models,groups){
     if(!cards.length)$('presetGrid').textContent='No matches for this model.';
     $('count').textContent=textures?visible.length+(visible.length===1?' style':' styles'):available.length+' choices';
     const shufflePool=available.filter(i=>!i.parts&&i.id!==targetPreset && wear[i.slot]!==i.id &&
-            (models||(!reported.has(i.id)&&!['missing','clips'].includes(ratingOf(i.id)))));
+            (models||(!reported.has(i.id))));
     $('random').disabled=!shufflePool.length||!!comparison;
     $('random').onclick=()=>{
         if(!busy&&shufflePool.length){
@@ -1233,25 +1151,17 @@ function offerSingleLayer(requested,next,conflict){
         run(()=>changeLook(preset,choice));
     };
 }
-let outfitBase, outfitAttempted=false;
-function enableCancel(){
-    outfitAttempted=true;
-    $('back').textContent='Cancel';
-    $('back').title='Restore appearance from the start of this edit';
-}
+
 $('applyBody').onclick=()=>run(async()=>{
     const row=rows.get(editing);
     if(!bodyReady||!row||!previewed||previewed!==row.preset||comparison||locked())return;
     const draft=body.slice();
-    outfitStatus('Saving body…','saving');
+    outfitStatus('Applying body…','saving');
     try{
         const applied=await scene('body',{body:draft});
         if(!applied.ok)throw Error('Body preview unavailable on this model.');
-        enableCancel();
-        const result=await request('saveBody',{...outfitRequest(row),body:draft});
-        if(!result.ok||!Number.isInteger(result.revision))throw Error(result.error||'Save unconfirmed');
-        row.revision=result.revision;
-        outfitStatus('Body saved');
+        BM.draft();
+        outfitStatus('Finish to save this body');
     }catch(error){outfitStatus(error.message,'failed')}
 });
 let outfitMessageTimer;
@@ -1261,34 +1171,7 @@ function outfitStatus(text='',state='saved'){
     $('outfitSave').dataset.state=state;
     if(text&&state==='saved')outfitMessageTimer=setTimeout(()=>outfitStatus(),3200);
 }
-function outfitRequest(row){
-    return {menu:pedMenuId||undefined,slot:editing,citizen:row.citizen_id,
-        preset:row.preset,revision:row.revision,base:outfitBase};
-}
-// changeLook runs inside the existing serial preview queue. Wait for the
-// returned revision before submitting another edit, undo, cancel or Finish.
-async function saveConfirmedOutfit(previous,requested){
-    const row=rows.get(editing);
-    if(!row||!rules.outfitAutosave||locked()||!catalogue.length)return;
-    if(previewed!==row.preset){
-        outfitStatus('Finish to save a new model','saving');
-        return;
-    }
-    if(requested?.model||preserveWear){outfitStatus('Finish to save this look','saving');return;}
-    if(previous.id===previewed&&JSON.stringify(previous.wear)===JSON.stringify(wear)
-        &&JSON.stringify(previous.styles)===JSON.stringify(nativeStyles)
-        &&JSON.stringify(previous.hair)===JSON.stringify(hairProfile))return;
-    enableCancel();
-    outfitStatus('Saving outfit…','saving');
-    try{
-        const result=await request('saveOutfit',{...outfitRequest(row),wear:{...wear},hair:hairProfile,styles:nativeStyles});
-        if(!result.ok||!Number.isInteger(result.revision))throw Error(result.error||'No confirmation');
-        row.revision=result.revision;
-        outfitStatus(previous.wear['Hair colour']!==wear['Hair colour']&&wear['Hair colour']?'Colour selection saved':'Outfit saved');
-    }catch(error){
-        outfitStatus('Outfit save unconfirmed · '+error.message,'failed');
-    }
-}
+
 async function changeLook(id,next,track=true,nextBody=body,requested=null,restore=null,compareOnly=false,selectionOrder=[]){
     if(locked()||(rules.retail&&id!==rows.get(editing)?.preset))return false;
     if(!BM.compatible(next))return false;
@@ -1300,7 +1183,7 @@ async function changeLook(id,next,track=true,nextBody=body,requested=null,restor
     body=nextBody.slice();
     const result=await previewPreset(id,{...next},false,restore,true,selectionOrder);
     if(!previewed)body=previous.body;
-    if(result?.stopRetry)return false;
+    if(result?.stopRetry&&!valid)return false;
     if(result?.unchanged && previous.id===id && valid){
         wear=previous.wear;
         previewed=previous.id;
@@ -1309,20 +1192,25 @@ async function changeLook(id,next,track=true,nextBody=body,requested=null,restor
         renderStudio();
         return false;
     }
+    if(!previewed&&result?.editFailed&&previous.id===id){
+        wear=previous.wear;
+        renderStudio();
+        return false;
+    }
     if(!previewed){
         const why=$('previewStatus').textContent;
         if(valid){
-            const rejected=lastClothingError;
+
             const restored=await previewPreset(previous.id,previous.wear,false,previous);
-            if(restored?.stopRetry)return false;
-            if(previewed&&rejected)lastClothingError=rejected;
+            if(restored?.stopRetry){ setPreviewCover(false); renderStudio(); return false; }
+
             if(previewed){
                 $('previewStatus').textContent=why+' Previous look restored.';
                 offerSingleLayer(requested,next,result?.layerConflict);
                 return false;
             }
         }
-        $('previewStatus').textContent=why+' Check Part IDs.';
+        $('previewStatus').textContent=why;
         return false;
     }
     const fitWarning=BM.warning(wear);
@@ -1333,7 +1221,7 @@ async function changeLook(id,next,track=true,nextBody=body,requested=null,restor
     }
     if(category==='Appearance')group=model(targetPreset).group;
     renderStudio();
-    if(!compareOnly){await saveConfirmedOutfit(previous,requested);BM.draft();}
+    if(!compareOnly){BM.draft();}
     return true;
 }
 function stepHistory(from,to){
@@ -1499,7 +1387,7 @@ function tryItem(item){
             try{
                 const ok=await changeLook(item.id,{...rules.defaults?.[item.id]},true,measurements,item);
                 if(!ok)showCreatorHint(item.label+' · '+($('previewStatus').textContent||'Preview failed.'));
-                else if(options.debug)showCreatorHint('Preview ready · '+item.label);
+
             }catch(error){
                 showCreatorHint(item.label+' · '+error.message);
                 throw error;
@@ -1560,23 +1448,24 @@ async function previewDefault(id, message) {
     if (previewed) $('previewStatus').textContent = message+' Default outfit loaded. You can finish or keep editing.';
 }
 
-let lastClothingError='';
+
 function textureStyles(previous,next,styles){
-    const enabled=rules?.retail?.shirtStyles;
+
     const from=previous?.Shirts,to=next?.Shirts;
-    if(!from||!to||from===to||!enabled?.[from]||!enabled[to])return styles;
+    if(to==='F767B83D'&&from!==to)return {...styles,['s1B3E549C'+to]:'D0E9DCBF'};
+    if(!from||!to||from===to)return styles;
     const a=piece(from),b=piece(to);
     if(!a||!b||textureKey(a)!==textureKey(b))return styles;
     // Each colour has a separate native item key. Keep the undo snapshot untouched.
     const source='s1B3E549C'+from, variant=styles?.[source];
-    if(!['00000000','44E21C90','D0E9DCBF','F656C40F'].includes(variant))return styles;
+    if(!BM.wearOptions(b).includes(variant==='00000000'?'44E21C90':variant))return styles;
     const mapped={...styles,['s1B3E549C'+to]:variant};
     delete mapped[source];
     return mapped;
 }
 async function previewPreset(id,next,reposition=false,restore=null,deferRender=false,selectionOrder=[]) {
     $('wearSolo').hidden=true;
-    if(id!==targetPreset||reposition)lastClothingError='';
+
     const switchingModel = reposition || !previewed || previewed !== id;
     const styles=restore?restore.styles:switchingModel?undefined:textureStyles(wear,next,nativeStyles);
     if (switchingModel) setPreviewCover(true, 'Preparing character…');
@@ -1596,18 +1485,21 @@ async function previewPreset(id,next,reposition=false,restore=null,deferRender=f
     // A model card starts from the ped's own hair, even if its ID matches
     // the saved character. Only explicit restores supply a hair snapshot.
     const hair=restore?.hair;
-    const result = await scene('preview',{preset:id,wear,body,hair,styles,selectionOrder,restoreStyles:!!restore,frame,reposition,reset:!!restore?.reset,
-        outfit:reposition?restore?.outfit:undefined,citizen_id:restore?.citizen_id,revision:restore?.revision});
+    let result;
+    try {
+        result = await scene('preview',{preset:id,wear,body,hair,styles,selectionOrder,restoreStyles:!!restore,frame,reposition,reset:!!restore?.reset,
+            outfit:reposition?restore?.outfit:undefined,citizen_id:restore?.citizen_id,revision:restore?.revision});
+    } catch(error) {
+        result={ok:false,error:error.message,stopRetry:true};
+    } finally {
+        setPreviewCover(false);
+    }
     if(result.ok&&result.unsupported)unavailableCosmetics=result.unsupported;
     if(result.ok){hairProfile=result.hair||hair;nativeStyles=result.styles||styles}
-    if(!result.ok&&result.error){
-        const attempted=Object.entries(next).map(([key,value])=>key+'='+value).join(', ');
-        lastClothingError='Last rejected preview · '+id+'\n'+result.error+'\nRequested '+(attempted||'default outfit')+'\n\n';
-    }
+
     if(result.ok&&result.appliedWear)wear={...result.appliedWear};
     bodyControls=result.bodyControls;
     previewed = result.ok ? id : undefined;
-    setPreviewCover(switchingModel&&!result.ok, result.error || 'Preparing character…');
     $('previewStatus').textContent = result.ok ? result.warning || wardrobeUnavailable || '' : result.error || 'Choose another option to retry.';
     if(!deferRender||!result.ok)renderStudio();
     return result;
@@ -1618,8 +1510,7 @@ async function openEditor(slot) {
     editing = slot;past=[];future=[];comparison=null;originalDraft=null;angle=0;$('filter').value='';
     previewed = undefined;
     const row = rows.get(slot);
-    outfitBase=row?.revision;
-    outfitAttempted=false;
+
     outfitStatus();
     $('back').textContent=pedMenuId?'Cancel':'Back';
     $('back').title='';
@@ -1640,7 +1531,7 @@ async function openEditor(slot) {
     category=rules.retail?BM.initial():Object.keys(sections).filter(k=>k!=='Outfits').find(k=>options.categories[k]!==false && (k==='Appearance'||(k==='Body'?bodyReady:
         (!rules.inventoryOnly||!['Clothing','Accessories'].includes(k))&&catalogue.some(i=>allowed(i)&&sections[k].includes(i.group)))))||'Appearance';
     $('editor').classList.toggle('identityOnly',category==='Appearance'&&options.categories.Appearance===false);
-    resetPicks();labVisible=false;fitFocus='';lastSearch=undefined;
+    resetPicks();fitFocus='';lastSearch=undefined;
     if(!targetPreset||!model(targetPreset))throw Error('No compatible character model is available.');
     group = category==='Appearance'?model(targetPreset).group:undefined;
     frame = 'body';
@@ -1773,18 +1664,7 @@ function hidePedMenu(){
     setPreviewCover(false);
 }
 $('back').addEventListener('click', () => run(async () => {
-    if(outfitAttempted && $('back').textContent!=='Exit without restoring'){
-        const row=rows.get(editing);
-        const result=await request('cancelOutfit',outfitRequest(row));
-        if(!result.ok){
-            outfitStatus('Restore unconfirmed. Last saved outfit may remain.','failed');
-            $('back').textContent='Exit without restoring';
-            $('back').title=result.error||'Could not restore outfit.';
-            return;
-        }
-        row.revision=result.revision;
-        outfitAttempted=false;
-    }
+
     if(pedMenuId){
         const result=await scene('pedCancel');
         if(!result.ok)throw Error('Wait for the preview to finish.');
@@ -1841,108 +1721,7 @@ $('homeCamera').onclick = () => {
 $('reset').onclick = ()=>run(()=>resetLook?.id===targetPreset
     ? changeLook(targetPreset,resetLook.wear,true,body,null,{...resetLook,reset:true})
     : changeLook(targetPreset,{}));
-let lookSession;
-$('partsDialog').addEventListener('close',()=>{lookSession=null});
-function showLookControls(s){
-    $('lookIndex').textContent=(s.all?'All':s.index||'Off')+' / '+s.total;
-    for(const key of ['lookPrev','lookNext','lookRetry','lookCurrent'])$(key).disabled=s.loading;
-    $('lookRetry').disabled=s.loading||!s.index||s.all;
-    $('lookScan').disabled=s.loading&&!s.scanning||!!s.stop;
-    $('lookScan').textContent=s.stop?'Stopping...':s.scanning?'Stop':s.resume?'Resume scan':'Scan all';
-    $('selectReport').disabled=s.loading;
-}
-async function fetchLook(s,n){
-    if(s.cache.has(n))return;
-    const r=await scene('inspectLook',{model:s.model,index:n});
-    if(!r.ok||!r.report)throw Error(r.error||'Variation unavailable.');
-    s.cache.set(n,r.report);
-}
-function combinedLooks(s,status){
-    const seen=new Map(),reports=[],matches=[];
-    for(let n=1;n<=s.total;n++){
-        if(!s.cache.has(n))continue;
-        const report=s.cache.get(n);
-        reports.push(report);
-        const rows=Array.from(report.matchAll(/^([a-f0-9]{8})[ \t]+([a-f0-9]{8})[ \t]+([a-f0-9]{8})\b/gim),
-            m=>m.slice(1).join('/').toUpperCase()).sort().join(',');
-        if(!rows)continue;
-        if(seen.has(rows))matches.push(n+' = '+seen.get(rows));
-        else seen.set(rows,n);
-    }
-    const summary=[status+' | '+reports.length+' / '+s.total+' variations'];
-    if(matches.length)summary.push('Identical reported parts: '+matches.join(', '));
-    return [summary.join('\n'),...reports].join('\n\n');
-}
-$('lookScan').onclick=async()=>{
-    const s=lookSession;
-    if(!s||!s.total)return;
-    if(s.scanning){s.stop=true;showLookControls(s);return}
-    if(s.loading)return;
-    s.scanning=s.loading=true;
-    s.all=true;s.index=0;
-    showLookControls(s);
-    let status='Scan complete',n=1;
-    try{
-        for(;n<=s.total;n++){
-            if(s!==lookSession||!$('partsDialog').open)return;
-            if(s.stop){status='Scan stopped';break}
-            if(s.cache.has(n))continue;
-            $('partReport').value='Reading variation '+n+' / '+s.total+'...';
-            await fetchLook(s,n);
-        }
-    }catch(e){
-        status='Variation '+n+' failed. '+e.message;
-    }finally{
-        s.scanning=s.loading=s.stop=false;
-        s.resume=s.cache.size-1<s.total;
-        if(s===lookSession&&$('partsDialog').open){
-            $('partReport').value=combinedLooks(s,status);
-            $('partReport').scrollTop=0;
-            showLookControls(s);
-        }
-    }};
-async function readLook(delta,refresh=false){
-    const s=lookSession;
-    if(!s||s.loading)return;
-    s.all=false;
-    if(delta)s.index=s.index?(s.index-1+delta+s.total)%s.total+1:delta>0?1:s.total;
-    else if(!refresh)s.index=0;
-    const n=s.index;
-    if(refresh)s.cache.delete(n);
-    s.loading=true;showLookControls(s);
-    try{
-        if(!s.cache.has(n)){
-            $('partReport').value='Reading variation '+n+'...';
-            await fetchLook(s,n);
-            if(s!==lookSession)return;
-        }
-        $('partReport').value=s.cache.get(n);
-    }catch(e){
-        if(s===lookSession)$('partReport').value=e.message;
-    }finally{
-        s.loading=false;
-        if(s===lookSession)showLookControls(s);
-    }
-}
-$('lookPrev').onclick=()=>readLook(-1);
-$('lookNext').onclick=()=>readLook(1);
-$('lookCurrent').onclick=()=>readLook(0);
-$('lookRetry').onclick=()=>readLook(0,true);
-$('partIds').onclick=()=>run(async()=>{
-    const data=await scene('parts');
-    $('partReport').value=lastClothingError+(data.report||'Outfit data unavailable.');
-    $('lookReader').hidden=true;
-    $('selectReport').disabled=false;
-    const s=lookSession={index:0,loading:false,cache:new Map([[0,$('partReport').value]])};
-    $('partsDialog').showModal();
-    const meta=await scene('inspectLook',{index:0});
-    if(lookSession!==s||!meta.ok||!Number.isInteger(meta.total)||meta.total<1)return;
-    s.model=meta.model;s.total=meta.total;
-    showLookControls(s);
-    $('lookReader').hidden=false;
-});
-$('selectReport').onclick=()=>{$('partReport').focus();$('partReport').select()};
-$('closeParts').onclick=()=>$('partsDialog').close();
+
 let removal;
 $('removeSlot').onclick = ()=>confirmRemoval(rows.get(selected));
 function confirmRemoval(row){
@@ -2008,7 +1787,7 @@ form.addEventListener('submit', event => {
         if (!previewed || previewed !== targetPreset) throw new Error('Load an appearance before saving.');
         const saved = rows.get(editing);
         const storedWear = catalogue.length && !preserveWear ? {...wear} : (saved?.preset === previewed ? saved.wear || {} : {});
-        if (!outfitAttempted && !pedMenuId && saved?.preset && (!rules.editing || (saved.preset === previewed && JSON.stringify(saved.styles)===JSON.stringify(nativeStyles) && JSON.stringify(saved.hair)===JSON.stringify(hairProfile) && String(bodyOf(saved))===String(body) && saved.description === $('description').value.trim() && JSON.stringify(saved.wear) === JSON.stringify(storedWear)))) {
+        if (!pedMenuId && saved?.preset && (!rules.editing || ((!fastLoad || saved.outfit) && saved.preset === previewed && JSON.stringify(saved.styles)===JSON.stringify(nativeStyles) && JSON.stringify(saved.hair)===JSON.stringify(hairProfile) && String(bodyOf(saved))===String(body) && saved.description === $('description').value.trim() && JSON.stringify(saved.wear) === JSON.stringify(storedWear)))) {
             BM.clear();
             await scene('close');
             selected = editing;
@@ -2054,27 +1833,32 @@ function start() {
             $('app').hidden = true;
             return;
         }
-        configureInterface(ready.settings);
-        await BM.init();
-        underwearRemovable=ready.underwearRemovable!==false;
-        catalogue=values(ready.wardrobe);
-        savedPieces=ready.savedPieces || {};
-        fastLoad=ready.fastLoad===true;
-        wardrobeUnavailable=catalogue.length?'':(ready.wardrobeError || 'This client lacks individual clothing support.')+' Presets remain available and saved outfits are kept.';
-        bodyMode=ready.bodyMode;
-        bodyReady=ready.bodyReady===true;
-        presets = values(ready.presets);
-        reviewBuild='';
-        if(catalogue.length&&ready.notesEnabled){
-            try{
-                const notes=await post('wardrobeNotes',{op:'read'});
-                if(notes.ok){
-                    reviews={...notes.reviews};reviewBuild=notes.build;
-                }
-            }catch(error){console.warn('Local wardrobe notes unavailable',error)}
+        // Keep layout measurable for camera alignment while the join screen fades.
+        const root=document.documentElement;
+        if(ready.joinCover)root.style.opacity='0';
+        try {
+            configureInterface(ready.settings);
+            await BM.init();
+            underwearRemovable=ready.underwearRemovable!==false;
+            catalogue=values(ready.wardrobe);
+            savedPieces=ready.savedPieces || {};
+            fastLoad=ready.fastLoad===true;
+            wardrobeUnavailable=catalogue.length?'':(ready.wardrobeError || 'This client lacks individual clothing support.')+' Presets remain available and saved outfits are kept.';
+            bodyMode=ready.bodyMode;
+            bodyReady=ready.bodyReady===true;
+            presets = values(ready.presets);
+
+            spawns = values(ready.spawns);
+            await loadSlots();
+        } finally {
+            try {
+                await Promise.race([post('arrivalReady',{}),new Promise(resolve=>setTimeout(resolve,3500))]);
+            } catch (_) {
+                // A stopped loading resource must never leave the selector invisible.
+            } finally {
+                if(ready.joinCover)root.style.removeProperty('opacity');
+            }
         }
-        spawns = values(ready.spawns);
-        await loadSlots();
     });
 }
 function openPedMenu(data){

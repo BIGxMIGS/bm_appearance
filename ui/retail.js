@@ -170,31 +170,39 @@ const BM=(()=>{
         if(selected)colourChoice.set(key,selected.id);
         return selected||items.find(i=>i.id===colourChoice.get(key))||items[0];
     }
+    // Match the supported catalogue families. A retail offer still owns
+    // the list of available shop pieces.
+    const shirtFamilies=new Set(['Cuban Shirt','Japan Graphic Shirt','Hawaiian Shirt',
+        'Rib Knit Buttoned Shirt','Ferruccio Tucci Cuban Shirt']);
+    function wearOptions(item){
+        if(item?.group!=='Shirts'||item.slot!=='Shirts')return [];
+        if(shop()&&!shop().shirtStyles?.[item.id])return [];
+        const family=item.label.split(' · ')[0];
+        if(item.sex===1&&shirtFamilies.has(family))return ['44E21C90','D0E9DCBF','F656C40F'];
+        if(!shop()&&item.sex===2&&family==='Cuban Shirt')return ['44E21C90','D0E9DCBF','312B3086'];
+        if(!shop()&&item.sex===1&&['Slim Fit Long Sleeve Shirt','Worn Checked Shirt'].includes(family))
+            return ['44E21C90','CB0C56D7'];
+        return [];
+    }
     function wearStyle(item){
         const line=$('wearStyleLine');
-        line.hidden=!retailOpen()||shop().ink;
+        const variants=wearOptions(item);
+        line.hidden=!variants.length||locked();
         if(line.hidden)return;
-        const supported=item&&shop()?.shirtStyles?.[item.id]&&item.group==='Shirts';
+
         const out=$('wearStyleIndex');
-        for(const id of ['wearPrev','wearNext']){
-            $(id).disabled=true;
-            $(id).onclick=null;
-        }
-        out.textContent=item?'N/A':'—';
-        line.title=item?'No alternate wear styles available for this piece.':'Try on a piece first.';
-        if(!supported)return;
         const key='s1B3E549C'+item.id;
         const current=nativeStyles?.[key]||'44E21C90';
-        const variants=['44E21C90','D0E9DCBF','F656C40F'];
+
         const pos=variants.indexOf(current==='00000000'?'44E21C90':current);
         line.title='Change how this shirt is worn. The texture stays the same.';
-        out.textContent=pos<0?'Custom':['Default','Style 1','Style 2'][pos];
+        out.textContent=pos<0?'Custom':(pos+1)+' / '+variants.length;
         for(const [name,delta] of [['wearPrev',-1],['wearNext',1]]){
             const button=$(name);
             button.disabled=!!comparison||!previewed;
             button.onclick=()=>run(async()=>{
                 if(comparison||wear[item.slot]!==item.id)return;
-                const variant=variants[(Math.max(0,pos)+delta+variants.length)%variants.length];
+                const variant=variants[((pos<0?(delta>0?-1:0):pos)+delta+variants.length)%variants.length];
                 const look=snapshot();
                 look.styles={...look.styles,[key]:variant};
                 const ok=await changeLook(targetPreset,look.wear,true,body,null,look);
@@ -209,8 +217,8 @@ const BM=(()=>{
     function bar(){
         const r=shop(), selling=retailOpen(), toolsButton=$('bmTools');
         $('bmOrbitRow').hidden=!selling;
-        toolsButton.hidden=!!selling;
-        toolsButton.textContent=r?(r.room?'Wardrobe':'Shop'):(restoreDraft?'Recover':'Studio');
+        toolsButton.hidden=!!selling||(!r&&!restoreDraft);
+        toolsButton.textContent=r?(r.room?'Wardrobe':'Shop'):'Recover';
         $('sections').querySelectorAll('.bmCartLink,.bmDivider').forEach(el=>el.remove());
         $('saveCharacter').title='';
         if(!r)return;
@@ -345,13 +353,16 @@ const BM=(()=>{
                 zone=k;panel.close();selectSection('Details');group='Tattoos';renderStudio();
             });
         }
-        if(options.debug)button('Client capabilities',()=>{
-            page('Client capabilities');
-            for(const [k,v] of Object.entries(caps.functions||{}))line((v?'Available   ':'Missing   ')+k);
-            line('NPC face variants · '+(caps.functions?.JdmLookReport?'inspection via Part IDs only':'reader unavailable'));
-            line('Skin tone · independent application unavailable');
-            line('Function presence does not verify exact face restoration. This build never writes unverified appearance references.');
-        });
+
+    }
+    const badge=document.querySelector('#editor .monogram');
+    if(badge){
+        badge.style.cursor='pointer';
+        badge.title='Appearance history and tools';
+        badge.tabIndex=0;
+        badge.setAttribute('role','button');
+        badge.onclick=()=>{if(!busy&&!shop())tools()};
+        badge.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();badge.click()}};
     }
     $('bmTools').onclick=()=>{if(!busy)tools()};
     async function focus(i){
@@ -376,7 +387,7 @@ const BM=(()=>{
         }
         return true;
     }
-    return {finish,inArea,areaButtons,appliedTattoos,warning,cardButton,representative,wearStyle,bar,caption,show,tab,initial,focus,compatible,reset,clear,draft,
+    return {finish,inArea,areaButtons,appliedTattoos,warning,cardButton,representative,wearOptions,wearStyle,bar,caption,show,tab,initial,focus,compatible,reset,clear,draft,
         offerDraft(){if(restoreDraft&&!locked())outfitStatus('Draft available · choose Recover')},
         visible:n=>bodyControls?.[n-1]!==false&&!values(caps.hidden?.[model(targetPreset)?.group]).includes(n),
         async init(){try{caps=await post('bmCapabilities',{})}catch{caps={}}}
@@ -387,57 +398,16 @@ const BM=(()=>{
     const key=document.createElement('div');
     key.id='bmCounter';key.hidden=true;
     key.innerHTML='<kbd>E</kbd><div><strong></strong><small></small></div>';
-    const box=document.createElement('aside');
-    box.id='bmSurvey';box.hidden=true;
-    box.innerHTML='<header><strong>Shop counters</strong><button data-op="close">Close</button></header>'+
-        '<small id="bsCount"></small><div id="bsList"></div><strong id="bsName"></strong><small id="bsId"></small>'+
-        '<div id="bsButtons"><button data-op="go">Go to selected</button><button data-op="save">Set counter here</button>'+
-        '<button data-op="advance">Save & next  ·  Num 6</button><button data-op="skip">Next without saving</button></div>'+
-        '<p id="bsInfo" role="status"></p><small>Num 4 · Toggle cursor &nbsp; / &nbsp; Num 6 · Save & next</small>';
-    document.body.append(key,box);
-    let sites=[],index=1,waiting=false;
-    const send=(action,i)=>{if(!waiting)post('bmSurvey',{action,index:i}).catch(()=>{$('bsInfo').textContent='Could not contact game.'})};
-    box.onclick=e=>{
-        const b=e.target.closest('button');if(!b)return;
-        if(b.dataset.id)return send('select',Number(b.dataset.id));
-        if(b.dataset.op==='skip')return send('go',index+1);
-        send(b.dataset.op,index);
-    };
+    document.body.append(key);
     window.addEventListener('message',({data:d})=>{
         if(!d)return;
         if(d.type==='bmDesk'){
-            key.hidden=!d.visible||!box.hidden||!$('app').hidden;
+            key.hidden=!d.visible||!$('app').hidden;
             if(key.hidden)return;
             key.querySelector('strong').textContent=d.title;
             key.querySelector('small').textContent=d.room?'Open wardrobe':d.kind==='salon'?'Style hair':d.kind==='ink'?'Browse tattoos':'Browse shop';
             return;
         }
-        if(d.type==='bmSurveyList'){
-            sites=values(d.sites);
-            $('bsList').replaceChildren(...sites.map((s,n)=>{
-                const b=document.createElement('button');b.dataset.id=n+1;
-                b.append(span('',String(n+1).padStart(2,'0')+'  '+s.name),span('bsCode',s.id));
-                return b;
-            }));return;
-        }
-        if(d.type!=='bmSurvey')return;
-        box.hidden=!!d.closed;
-        if(d.closed||!sites.length)return;
-        key.hidden=true;waiting=!!d.busy;index=d.index;
-        const s=sites[index-1],done=d.done||{};
-        box.classList.toggle('walking',!d.cursor);
-        $('bsName').textContent=s.name+' · '+s.district;
-        $('bsId').textContent=s.id;
-        $('bsInfo').textContent=d.message;
-        $('bsCount').textContent=index+' of '+sites.length+'   /   '+sites.filter(t=>done[t.id]).length+' positioned';
-        for(const b of box.querySelectorAll('button')){
-            b.disabled=waiting||(b.dataset.op==='skip'&&index===sites.length);
-            if(!b.dataset.id)continue;
-            const n=Number(b.dataset.id);
-            b.classList.toggle('placed',!!done[sites[n-1].id]);
-            b.setAttribute('aria-current',String(n===index));
-            if(n===index&&d.cursor)b.scrollIntoView({block:'nearest'});
-        }
-        box.querySelector('[data-op="advance"]').textContent=index===sites.length?'Save last  ·  Num 6':'Save & next  ·  Num 6';
+
     });
 })();

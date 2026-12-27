@@ -98,13 +98,9 @@
                 <div id="wardrobeTools" hidden>
                     <select id="stylePick" aria-label="Style"></select>
                     <select id="shadePick" aria-label="Colour family" title="Approximate colour family"></select>
-                    <button id="fitOpen" type="button" aria-pressed="false">Clothing Lab</button>
+
                 </div>
-                <div id="fitBox" hidden>
-                    <div><select id="fitPiece" aria-label="Equipped piece"></select><button type="button" id="repairTop" hidden>Retry top</button><button type="button" id="fitExport">Report</button></div>
-                    <p id="fitHint"></p>
-                    <div id="fitVotes"></div>
-                </div>
+
                 <div id="pieceOptions"><div id="textureLine" hidden>
                     <div><strong>Textures</strong><span><i id="textureChip"></i><span id="textureName"></span></span></div>
                     <button id="texturePrev" type="button" aria-label="Previous texture">‹</button>
@@ -112,7 +108,7 @@
                     <button id="textureNext" type="button" aria-label="Next texture">›</button>
                 </div>
                 <div id="wearStyleLine" hidden>
-                    <strong>Wear style</strong>
+                    <strong>Wear</strong>
                     <button type="button" id="wearPrev" aria-label="Previous wear style">‹</button>
                     <output id="wearStyleIndex" aria-live="polite"></output>
                     <button type="button" id="wearNext" aria-label="Next wear style">›</button>
@@ -124,11 +120,11 @@
                     <button type="button" id="pageNext">Next</button>
                 </div>
                 <button type="button" id="applyBody" hidden>Apply body changes</button>
-                <div class="info"><span id="count"></span><button id="reset" hidden>Reset outfit</button><button type="button" id="reloadModel" hidden title="Recreate the preview with your current outfit">Reload model</button><button id="partIds">Part IDs</button></div>
+                <div class="info"><span id="count"></span><button id="reset" hidden>Reset outfit</button></div>
             </aside>
             <div id="viewport">
                 <div id="previewCover" aria-live="polite"><div class="preview-cover-card"><span class="preview-spinner" aria-hidden="true"></span><span id="previewCoverText">Preparing character…</span></div></div>
-                <div class="toolbar"><button id="bmTools" type="button">Studio</button><button id="back">Back</button><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="compare">Before</button><button form="characterForm" type="submit" id="saveCharacter">Finish →</button></div>
+                <div class="toolbar"><button id="bmTools" type="button" hidden>Recover</button><button id="back">Back</button><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="compare">Before</button><button form="characterForm" type="submit" id="saveCharacter">Finish →</button></div>
                 <aside id="wearing" hidden aria-label="Wearing">
                     <header><strong>Wearing</strong><span id="layerCount"></span>
                         <button id="foldWearing" aria-label="Toggle wearing panel">−</button></header>
@@ -150,31 +146,7 @@
                 <div class="hint">Drag to rotate &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Ctrl + Z to undo</div>
             </div>
         </section>
-        <dialog id="fitDialog" aria-labelledby="fitHeading">
-            <header><h2 id="fitHeading">Clothing Lab</h2><button id="fitClose">Done</button></header>
-            <p>Local observations only. Select the report and press Ctrl+C to share.</p>
-            <textarea id="fitReport" aria-label="Clothing report" readonly></textarea>
-            <button id="fitSelect">Select all</button>
-        </dialog>
 
-<dialog id="partsDialog" class="glass" style="max-width:90vw;width:760px">
-            <h2>Body and clothing IDs</h2>
-            <p>VI:MP reports worn items only. Unknown slots show as zero. Select the report and press Ctrl+C.</p>
-            <div id="lookReader" hidden>
-                <div class="bar" style="flex-wrap:wrap">
-                    <button id="lookCurrent">Current</button>
-                    <span>Variation</span>
-                    <button id="lookPrev" aria-label="Previous variation">&#8249;</button>
-                    <strong id="lookIndex" aria-live="polite"></strong>
-                    <button id="lookNext" aria-label="Next variation">&#8250;</button>
-                    <button id="lookRetry">Refresh</button>
-                    <button id="lookScan">Scan all</button>
-                </div>
-                <small>Inspect stock parts on a separate copy. Your preview stays unchanged.</small>
-            </div>
-            <textarea readonly id="partReport" aria-label="Outfit report" style="width:100%;height:48vh;font:14px monospace;background:#101115;color:white;padding:12px"></textarea>
-            <div class="actions"><button id="selectReport">Select report</button><button id="closeParts">Close</button></div>
-        </dialog>
         <dialog id="archiveDialog" class="glass">
             <h2 id="removeTitle"></h2>
             <p id="archiveWarning">This removes the character from play. Its slot stays reserved and its saved appearance is retained.</p>

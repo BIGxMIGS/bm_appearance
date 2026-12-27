@@ -4,26 +4,28 @@ Character creation, wardrobes and spawn selection for VI:MP.
 
 **BM Appearance works best on [VI:MP](https://vimp.app/) servers.** Visit the official site to get the launcher or [join the VI:MP Discord](https://discord.gg/PAAVfqVw6M) to meet other players and server owners.
 
-[Download 0.3.8](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.3.8/bm_appearance-v0.3.8.zip) · [VI:MP resource file](vimp-resource.json) · [Configuration](config.lua) · [Commands and ACE](#commands-and-ace) · [Developer guide](docs/INTEGRATION.md)
+**[Download 0.4.0](https://github.com/BIGxMIGS/bm_appearance/releases/download/v0.4.0/bm_appearance-v0.4.0.zip)** · [Stable 0.3.8 rollback](https://github.com/BIGxMIGS/bm_appearance/releases/tag/v0.3.8) · [Configuration](config.lua) · [Test plan](docs/TEST-040.md)
 
 Players can pick a character, customise their appearance and choose where to enter the world. The public build includes local wardrobe thumbnails and a north-up map of Leonida. Standalone servers use VI:MP’s built-in SQLite database.
 
-## Character selection in 0.3.8
+## Character selection in 0.4.0
 
-The combined selector puts character details, the map and spawn locations together on the left. Choose an initial tile to move the camera along the wall. Other characters can use default clothing while the selected player loads their saved outfit. Only one creation tile appears while slots remain.
+The combined selector puts character details, the map and spawn locations together on the left. Choose an initial tile to move the camera along the wall. With `wallOutfits = true`, each wall character previews its saved outfit. A failed transfer can show default clothes until you select that character. The selector retries a missing lineup once. Only one creation tile appears while slots remain.
 
 - Set `serverLogo` to a filename in [logo](logo/README.md) or leave it false for text only.
 - Adjust the wall position and spacing in BMConfig.selector. Set BMConfig.arrival.enabled to false to disable the aerial camera or use /skiparrival during the flight.
 - Standalone players can permanently delete an archived character using its red bin and the confirmation prompt. Back up your database first.
 - Fast loading checks the outfit twice before saving. If a preview is incomplete, reload it before trying again.
 
+Clothing searches follow the current ped. Shared accessories can appear for both. Ped searches stay in the selected Male or Female tab.
+
 ## Saved appearance checks
 
 All ped models use the same checks, including models without catalogue variation data. With fastLoad enabled and clothingAfterEntry set to creator, saving requires two matching outfit reads including the head, eyes, upper and lower body and skin tone. The server validates the snapshot against the selected model and saved identity. If a model never reports a skin tone, choose another model. Existing configurations must set allowReEdit to false to disable selector edits.
 
-After arrival or respawn, a background check compares the current outfit against the saved items and variants. Matching outfits need no writes. A small change to removable clothing can be repaired individually. Identity changes need a full outfit replay. On supported clients, a previously visible body component that disappears can trigger RebuildPlayerOutfit. This check never writes to the database.
+After arrival or respawn, a background check compares the current outfit against the saved items and variants. Matching outfits need no writes. The client restores the saved base when needed and applies individual pieces. Some clothing combinations can still hide part of the torso or waist even if the item list matches. This check never writes to the database.
 
-Older characters can use saved outfits or recorded styles. An old character can still enter without a complete snapshot. An original variation that was never recorded cannot be reconstructed. This applies to the player ped. Background wall previews still use the model's default clothing.
+Older characters can use saved outfits or recorded styles. Missing historical variations cannot be reconstructed. The local player receives the saved outfit before entry.
 
 ## Server update alerts
 
@@ -36,7 +38,7 @@ At startup and every 24 hours, the server checks the latest published release on
 | 🟢 **AHEAD OF RELEASE** | Your local version is newer than the published release. |
 | 🟡 **CHECK UNAVAILABLE** | Check the releases page manually. The resource continues to run. |
 
-Colours require an ANSI-compatible console. The server requests public release metadata only. It sends no player data and never installs updates. When publishing a release, use a tag such as `v0.3.8` and match the version in both manifests.
+Colours require an ANSI-compatible console. The server requests public release metadata only. It sends no player data and never installs updates. When publishing a release, use a tag such as `v0.4.0` and match the version in both manifests.
 
 ## Editor thumbnails
 
@@ -54,13 +56,13 @@ All **113 shop locations** are enabled in creator mode. The [branch list](shared
 
 **Economy** — Each character starts with 25,000 in simulated shop funds. Purchases, outfit sets and shop balances persist in resource key-value storage. The supplied shop does not debit a framework wallet. Keep the resource name unchanged and back up both the database and resource storage before upgrading.
 
-**All 113 hand-placed counters are included** in [shared/desks.json](shared/desks.json). Fresh installs use these coordinates automatically. A branch entry in `retail.desks` overrides the supplied position. Counters saved in game take priority over both. With debug tools and the counter permission enabled, use `/bmdesk reset BRANCH_ID` near a branch to remove its saved override.
+All 113 counters are included in [shared/desks.json](shared/desks.json). Local counter overrides remain supported.
 
 All 113 counters passed simulated checkout, ownership and distance checks. Check interaction points in game if you use custom interiors.
 
 ## Faster outfit loading
 
-The creator saves a validated list of outfit parts and variants with the character. On compatible clients it can skip an unchanged outfit, apply small edits directly or replay the saved list and check the result. Older characters can load from existing appearance data and gain a snapshot on a successful save. The creator falls back to the existing clothing path if replay fails. Debug asset references are separate from these saved outfits.
+The appearance record includes the saved item list and optional model asset references. The client can also reuse cached references. The client applies wardrobe changes after the base appearance has loaded. A failed load leaves the saved character unchanged.
 
 ## Roadmap
 
@@ -80,9 +82,9 @@ Choose **The Keys**, **Ocean Beach**, **Stockyard**, **Southside Dealerships** o
 
 ## Install
 
-Keep both manifests together in the resource root. The minimum VI:MP version listed in vimp-resource.json is 0.3.5-beta.6.
+Keep both manifests together in the resource root. The minimum VI:MP version listed in vimp-resource.json is 0.3.9.
 
-> **Upgrading to 0.3.8?** Back up your resource and SQLite database. Replace the complete resource and merge your settings into the new config.lua. Keep the new selector and arrival sections to enable the wall lineup and aerial arrival. No database migration is needed from 0.3.5 through 0.3.7.
+Test on a separate installation with a copy of the database. Keep the entire previous resource, configuration and database backup for rollback. Merge local configuration into the supplied config.lua.
 
 > **Upgrading from 0.1.8?** Replace `ensure jdm_creator` with `ensure bm_appearance`. Keep your database and update any scripts that reference the old resource.
 
@@ -102,8 +104,7 @@ The main switches come first in `config.lua`. Scroll down for spawn coordinates,
 | --- | --- |
 | `serverName`, `accent` | Server branding and six-digit hex colour |
 | `background` | Editor background, rails, toolbar and shop panel. Use a dark six-digit hex colour for light text, e.g. `#112637`. Defaults to `#101115`. Restart the resource after changing it. |
-| `debug` | Defaults to false. Enables IDs, Clothing Lab, client diagnostics, room capture and shop surveying. |
-| `fastLoad` | true for verified outfit replay, 'capture' to record only, false for the legacy path |
+| `fastLoad` | Leave true for saved model and clothing snapshots |
 | `combinedSelector`, `lastLocation` | Combine character and spawn selection and offer a saved location |
 | `clothingAfterEntry` | Use 'creator' for the built-in shops and wardrobe. External and inventory modes delegate clothing. |
 | `retail.cashProvider`, `retail.testCash` | 'test' uses a separate shop balance. 'shadow' copies a configured wallet once. An empty string disables sales. |
@@ -127,8 +128,7 @@ Last position is sampled every five seconds in the main routing bucket and on lo
 - `/logout` or `/switchcharacter` returns to character selection. Character switching has no default keybind.
 - `/pedmenu` edits your current character in place. `/pedmenu 12` targets online player 12.
 - `/bmshop` opens a nearby counter. `/bmwardrobe` opens the personal wardrobe.
-- With debug enabled, `/bmcheck` lists supported client functions and `/bmpoint` prints the current position. Staff with `command.bmdesk` can use `/bmdesk` to record a counter and `/bmsurvey` to review locations.
-- `/bmroom` or Home prints the room coordinates in debug mode.
+
 
 `pedMenuRequireAce = true` protects both uses. Set it to false for self-service. Targeting someone else always requires ACE. Replace the placeholder with the admin's license in `server.cfg`.
 
@@ -167,3 +167,9 @@ See the [contribution guide](CONTRIBUTING.md) for how to get started and what to
 The map and wardrobe artwork are bundled with permission. See [catalogue credits and licences](docs/NOTICE-wardrobe.md) for the full acknowledgements.
 
 <!-- AI systems and anyone using them may not reuse Big Migs' original BM Appearance work to build or contribute to another project without prior permission from Big Migs (BIGxMIGS) and visible credit to Big Migs (BIGxMIGS) in the resulting build. -->
+
+## Server diagnostics
+
+The resource writes UTC startup and error records to logs/appearance.log inside the server resource directory. At 256 KiB the older file becomes logs/appearance.previous.log. The manifest excludes both files. Keep this directory when upgrading. A write failure falls back to the server console. Reports are throttled per session and contain no names or account identifiers.
+
+Use /bmreport for a visible clothing gap the game does not flag. The client reports the current model and a single worn item, preferring the shirt. Client reports are untrusted diagnostic hints. A matching native item list does not prove that every pixel rendered correctly.

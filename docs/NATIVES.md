@@ -15,8 +15,8 @@ See [INTEGRATION.md](INTEGRATION.md) for parameter formats, ownership rules, ret
 | Server exports | GetSelectedCharacter(source), RefreshInventory(source, citizenId) | Selected session only. Refresh dispatches bm_appearance:inventoryRefresh with the current ticket. Optional routing refresh uses GetPlayerRoutingBucket. |
 | Server adapter | CreatorList(owner), CreatorSave(change) | Optional trusted server exports replace the character queries and writes. They leave Creator's separate KVP resource settings intact. |
 | Language | GetPlayerLanguage(), GetResourceKvpString, SetResourceKvp | Optional VI:MP [launcher API proposal](https://github.com/VI-MP/VI-MP/pull/341) and device-local override via the creatorLanguage NUI callback. Missing language support falls back to English. |
-| Optional outfit reads | GetPlayerOutfitNow, GetPlayerOutfitComponents | [VI:MP #338](https://github.com/VI-MP/VI-MP/pull/338). Fresh batch verification and component inspection. Only outfit rows confirm variants. Snapshot edits verify changed slots and protected parts against live reads. Older clients can use JdmActiveRead or the standard GetPlayerOutfit path. |
-| Optional diagnostics | GetPlayerOutfitRefs, JdmLookReport | [VI:MP #394](https://github.com/VI-MP/VI-MP/pull/394). Debug Part IDs reports whether a local base asset snapshot was captured. Tokens stay local and are discarded. Variation scans still require JdmLookReport. |
+| Optional outfit reads | GetPlayerOutfitNow, GetPlayerOutfitComponents | [VI:MP #338](https://github.com/VI-MP/VI-MP/pull/338). Fresh batch verification and component inspection. Only outfit rows confirm variants. Snapshot edits verify changed slots and protected parts against live reads. The creator requires VI:MP 0.3.9 or newer. |
+| Local base appearance | GetPlayerOutfitRefs, SetPlayerOutfitRefs, GetPlayerOutfitRefsState | [VI:MP #451](https://github.com/VI-MP/VI-MP/pull/451) |
 
 The sections below include historical bindings and links to earlier versions. Refer to [client/main.lua](../client/main.lua), [shared/wear_slots.lua](../shared/wear_slots.lua) and [server/main.lua](../server/main.lua) for the bundled implementation.
 
@@ -43,11 +43,9 @@ The sections below include historical bindings and links to earlier versions. Re
 |---|---|---|---|
 | `Citizen.InvokeNative(0xDD880D8F2B9452E2, itemHash)` | Direct hash | Look up the item's category. A failed call, non-integer result or zero means unknown. Cache successful results as unsigned 32-bit slot IDs. | [Client](../client/main.lua) |
 | `GetPlayerOutfit()` | VI:MP | Read the last reported outfit. Each record contains hash, variant and category. The creator resolves the slot from the item hash. | [Client](../client/main.lua) |
-| `SetPlayerOutfit(hashes,variants)` | VI:MP | Replay variants in item order only on verified complete outfits up to 64 pieces. Reject unsafe slot changes and check readback. | [client/main.lua](../client/main.lua) |
+| `Citizen.InvokeNative(0x0AB768C90340657C, ...)` | VI:MP | Temporarily control a private wall actor for outfit replay, then return control to the owner. | [Client](../client/main.lua) |
 | `SetGameMouseBlocked` | VI:MP | Capability check only. Focus manages mouse blocking. | [client/main.lua](../client/main.lua) |
-| `SetPlayerOutfitPiece(hash, variant, remove)` | VI:MP | Preferred single-item writer. Pass true to remove. A busy response can be retried. An accepted request still needs a fresh outfit read. | [Client](../client/main.lua) |
-| `JdmLabPiece(hash, variant, remove)` | Lab fallback | Optional lab fallback when the preferred writer is missing. Requires a client that provides this function. | [Client](../client/main.lua) |
-| `SetPlayerOutfitItem(hash, variant)` | VI:MP | Legacy replacement only when enabled and no direct writer exists. Cannot remove a piece. | [Client](../client/main.lua) |
+| `SetPlayerOutfitPiece(hash, variant, remove)` | VI:MP | Preferred single-item writer. Pass true to remove. A busy response can be retried. An accepted request still needs a fresh outfit read. | [Client](../client/outfit.lua) |
 
 ## Body sliders
 
@@ -99,7 +97,7 @@ The sections below include historical bindings and links to earlier versions. Re
 
 ## Camera and lighting
 
-The creator uses existing scene lighting and leaves the world clock unchanged.
+The creator draws one fixed DrawLightWithRange fill every preview tick, including garment streaming. It follows the stable preview anchor and stays off on the wall and during flight. Adjust studioFill in config.lua or set it to zero. World time is unchanged.
 
 The preview monitors `IsCamRendering(camera)` (0x3AC92C60BBEA0759) when available and updates its anchor when the ped moves or turns. Thumbnails use local sheets.
 

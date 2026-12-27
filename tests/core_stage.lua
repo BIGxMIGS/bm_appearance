@@ -69,11 +69,11 @@ SetGameMouseBlocked,GetPedBodyControls=noop,noop
 function SetPlayerOutfit()rebuilds=rebuilds+1 return false end
 BMConfig.fastLoad=true
 local o=assert(BMOutfit.capture(42,preset.model))
-local function fastStage(snapshot,choices,who)
+local function fastStage(snapshot,choices,who,fail)
     local response
     scene({action='stage',ticket=18,destination='keys',preset=preset.id,wear=choices,
         citizen_id=who,revision=1,outfit=snapshot},function(r)response=r end)
-    assert(response and response.ok)
+    assert(response and response.ok==not fail,response and response.error or 'unexpected stage')
 end
 function SetPlayerOutfit(h,v)
     assert(#h==#rows and #h==#v and h[#h] and #h<=64)
@@ -87,43 +87,35 @@ assert(BMOutfit.staged.outfit and BMOutfit.staged.ticket==18)
 for i=5,#rows do rows[i]=nil end
 local stock=assert(BMOutfit.capture(42,preset.model))
 rows[1].hash=999
-function SetPlayerOutfit(ids,vs)
-    rebuilds=rebuilds+1
-    for i,h in ipairs(ids) do rows[i].hash=h end
+function SetPlayerOutfitPiece(h,v,off)
+    assert(not off and h==rows[1].category)
+    rows[1].hash=h
     return true
 end
 fastStage(stock,{},102)
-assert(rebuilds==1)
+assert(rebuilds==0 and rows[1].hash==rows[1].category)
 rows[1].hash=999
-function SetPlayerOutfit()rebuilds=rebuilds+1 return false end
-fastStage(stock,{},102)
-fastStage(stock,{},102)
-assert(rebuilds==3,'skip failed revision')
-fastStage(stock,{},103)
-assert(rebuilds==5,'independent character')
-print('Fast stage, ordinary wardrobe migration, legacy fallback and character isolation passed')
-
--- A positive return is a request, not proof. An unchanged live outfit fails
--- twice and must be skipped on the next visit, even across script reloads.
-local marker={}
-function SetResourceKvp(k,v)marker[k]=v end
-function GetResourceKvpString(k)return marker[k] end
-function SetPlayerOutfit()rebuilds=rebuilds+1 return true end
-fastStage(o,{},104)
-assert(rebuilds==7 and marker.bm3_skip_104)
-dofile('client/outfit.lua')
-fastStage(o,{},104)
-assert(rebuilds==7)
-fastStage({v=2,model=preset.model,items={{h='bad'}}},{},105)
-assert(rebuilds==7 and not marker.bm3_skip_105)
+function SetPlayerOutfitPiece()return false end
+fastStage(stock,{},102,true)
+fastStage(stock,{},102,true)
+fastStage(stock,{},103,true)
+assert(rebuilds==0)
+function SetPlayerOutfitPiece()return true end
+fastStage(o,{},104,true)
+assert(rebuilds==0 and BMOutfit.staged==nil)
+fastStage({v=2,model=preset.model,items={{h='bad'}}},{},105,true)
+assert(rebuilds==0)
+rows[1].hash=rows[1].category
+fastStage(stock,{},104)
+assert(rebuilds==0 and BMOutfit.staged.ticket==18)
 -- Check capture on the real NUI save request, with no DB or network.
 local sent
 function TriggerServerEvent(name,id,data)sent=data end
 function SetTimeout()end
 rows[#rows+1]={hash=90001,variant=7,category=0x2B7F9BC8}
-callbacks.characterRequest({action='saveOutfit',preset=preset.id,wear={},slot=1},function()error('unexpected refusal')end)
+callbacks.characterRequest({action='appearance',preset=preset.id,wear={},slot=1},function()error('unexpected refusal')end)
 assert(sent and sent.outfit and #sent.outfit.items==5)
-print('Readback mismatch, persistent skip, corrupt snapshot and autosave passed')
+print('Readback mismatch, retry after recovery, corrupt snapshot and Finish capture passed')
 
 -- The asynchronous check must wait for arrival, fade and collision, and
 -- abandon delayed work when a different session takes over.

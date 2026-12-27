@@ -1,11 +1,12 @@
 -- BM Appearance | restart the resource after editing.
 BMConfig = {
-    fastLoad = true, -- 'capture' to collect only, false to disable
+    studioFill = 1.0, -- fixed preview lamp strength, 0 disables it
+    fastLoad = true, -- enable saved appearance snapshots in creator mode
     serverLogo = false, -- e.g. 'city.png' inside bm_appearance/logo (png, jpg, jpeg or webp). Restart this resource after changes.
     serverName = 'BM Appearance',
     accent = '#FF955F', -- use a six-digit hex colour
     background = '#101115', -- editor and shop panels, use a dark six-digit hex colour
-    debug = false, -- IDs, Clothing Lab, capability report, room and shop survey tools
+
     pedMenuRequireAce = true, -- false opens self-service only. Targeting another player always requires command.pedmenu.
     maxCharacters = 5, -- 1 to 32. See README before expanding an older database.
     allowReEdit = true, -- true lets players edit existing characters in the selector
@@ -26,12 +27,11 @@ BMConfig = {
     characterAdapter = false,
     -- Emit the inventory refresh signal automatically on routing-bucket changes.
     refreshInventoryOnBucket = false,
-    -- Optional older single-slot method. It can rebuild the outfit and lose body parts.
-    allowLegacyReplacement = true,
     -- Reserve 1800000 and above for private character sessions.
     bucketBase = 1800000,
     -- Manual HOME capture. Keep the original ped height and native heading.
     -- Wall preview only. Native heading in radians. The room below remains the editor.
+    wallOutfits = true, -- dress local lineup actors before revealing the selector
     selector = {label="Mural", fixed=true, exact=true, x=-635.0, y=329.5, z=3.1,
         heading=4.712592654, spacing=1.15, panMs=520, scenario=0x095F69FC}, -- Lean Wall Back Drink Gang Vibe
     room = {label="BM studio", interior=true, fixed=true, x=1.373, y=3514.733, z=3.717, heading=2.69},
@@ -7510,5 +7510,5 @@ BMConfig.arrival = {
     altitude = 350, -- metres above the actual spawn position
     blend = 450,
     skipInteriors = true,
-    debug = false
+
 }

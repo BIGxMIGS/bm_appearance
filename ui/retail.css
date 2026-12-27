@@ -11,28 +11,12 @@
 #bmTools{font-weight:700}
 
 
-#bmCounter,#bmSurvey{position:fixed;z-index:9000;background:#101319f5;color:#fafafa;border:1px solid #ffffff27;box-shadow:0 8px 28px #0006;border-radius:14px;font:500 14px/1.35 system-ui}
-#bmCounter[hidden],#bmSurvey[hidden]{display:none!important}
+#bmCounter{position:fixed;z-index:9000;background:#101319f5;color:#fafafa;border:1px solid #ffffff27;box-shadow:0 8px 28px #0006;border-radius:14px;font:500 14px/1.35 system-ui}
+#bmCounter[hidden]{display:none!important}
 #bmCounter{left:50%;bottom:8vh;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:10px 16px 10px 10px;pointer-events:none}
 #bmCounter kbd{display:grid;place-items:center;background:#ff955f;color:#17191f;border-radius:8px;width:36px;height:36px;font:800 19px system-ui}
-#bmCounter small,#bmSurvey small{display:block;color:#bec4cd;font-size:12px}
-#bmSurvey{width:min(324px,90vw);box-sizing:border-box;right:2vw;top:5vh;padding:14px;max-height:90vh;overflow:auto}
-#bmSurvey header{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px}
-#bmSurvey header strong{font-size:18px}
-#bmSurvey button{display:block;text-align:left;padding:8px;border-radius:7px;background:#252932;color:white;font:600 13px system-ui;cursor:pointer}
-#bmSurvey button:hover{background:#414956}
-#bmSurvey button:disabled{opacity:.45}
-#bsList{height:32vh;overflow:auto;margin:12px 0}
-#bsList button{width:100%;margin:3px 0}
-#bsList .placed span:first-child:after{content:'  ✓';color:#74e6b3}
-#bsList [aria-current=true]{box-shadow:inset 3px 0 #ff955f;background:#493126}
-#bsList .bsCode,#bsId{display:block;font:11px/1.5 monospace;color:#c7cbd3}
-#bsButtons{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:10px}
-#bmSurvey [data-op=advance]{background:#ff955f;color:#15191e;grid-column:1/-1;text-align:center}
-#bmSurvey [data-op=skip]{grid-column:1/-1;text-align:center}
-#bsInfo{color:#ffb792;font-size:13px;line-height:1.4;margin:10px 0}
-#bmSurvey.walking{pointer-events:none}
-#bmSurvey.walking :is(#bsButtons,#bsList,header){display:none}
+#bmCounter small{display:block;color:#bec4cd;font-size:12px}
+
 .bmOwned{position:absolute;left:5%;bottom:6%;background:#14372e;color:#96f7d0;border-radius:4px;font:700 10px system-ui;padding:3px 6px}#bmSurvey:not([hidden]),#bmCounter:not([hidden]){visibility:visible}
 
 #sections .bmDivider{height:1px;flex:none;margin:.5em .35em;background:#ffffff35}
